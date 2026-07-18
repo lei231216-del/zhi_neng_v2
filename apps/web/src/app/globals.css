@@ -240,6 +240,11 @@ button {
   color: var(--text);
 }
 
+.secondary-button:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
 .response-area {
   display: grid;
   gap: 16px;
@@ -324,12 +329,14 @@ button {
   white-space: nowrap;
 }
 
-.badge.pending {
+.badge.pending,
+.badge.proposed {
   background: var(--amber-soft);
   color: var(--amber);
 }
 
-.badge.confirmed {
+.badge.confirmed,
+.badge.executed {
   background: var(--green-soft);
   color: var(--green);
 }
@@ -347,6 +354,10 @@ button {
   border-radius: 7px;
   background: var(--panel-soft);
   font-size: 13px;
+}
+
+.payload-grid.compact {
+  margin: 8px 0 0;
 }
 
 .payload-row {
@@ -367,6 +378,30 @@ button {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
+}
+
+.execution-result {
+  margin-bottom: 12px;
+}
+
+.audit-inline {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+  margin: 0 0 12px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.audit-inline strong {
+  color: var(--green);
+}
+
+.inline-error {
+  margin: 0 0 12px;
+  color: var(--rose);
+  font-size: 13px;
+  font-weight: 650;
 }
 
 .rail {

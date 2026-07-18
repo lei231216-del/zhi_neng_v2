@@ -5,10 +5,15 @@ export type Citation = {
 }
 
 export type ProposedAction = {
+  action_id: string
+  session_id: string
   action_type: 'create_todo' | 'create_leave_approval'
   summary: string
   payload: Record<string, unknown>
   requires_confirmation: boolean
+  status: 'proposed' | 'executed' | 'rejected'
+  execution_result?: Record<string, unknown> | null
+  audit_event?: AuditEvent | null
 }
 
 export type AgentTraceStep = {

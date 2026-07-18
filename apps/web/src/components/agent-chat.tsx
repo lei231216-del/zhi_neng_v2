@@ -121,7 +121,7 @@ export function AgentChat() {
                       response.proposed_actions.map((action) => (
                         <ActionCard
                           action={action}
-                          key={`${action.action_type}-${action.summary}`}
+                          key={action.action_id}
                         />
                       ))
                     ) : (

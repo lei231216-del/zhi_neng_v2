@@ -1,4 +1,8 @@
-from app.services.action_service import build_create_leave_action, build_create_manager_todo_action
+from app.services.action_service import (
+    build_create_leave_action,
+    build_create_manager_todo_action,
+    register_proposed_actions,
+)
 from app.services.audit_service import build_trace_event
 from app.services.rag_service import RagAnswer, RagService
 
@@ -28,6 +32,11 @@ class AgentService:
             )
             if "提醒" in message or "主管" in message:
                 proposed_actions.append(build_create_manager_todo_action())
+
+        proposed_actions = register_proposed_actions(
+            session_id=session_id,
+            actions=proposed_actions,
+        )
 
         trace = [
             {"step": "read_user_message", "status": "success", "user_id": user_id},

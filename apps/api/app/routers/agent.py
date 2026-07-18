@@ -1,7 +1,8 @@
-from fastapi import APIRouter
+from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
 from app.services.agent_service import AgentService
+from app.services.action_service import confirm_action, reject_action
 
 
 router = APIRouter(prefix="/agent", tags=["agent"])
@@ -16,3 +17,23 @@ class AgentMessageRequest(BaseModel):
 @router.post("/message")
 def agent_message(request: AgentMessageRequest) -> dict[str, object]:
     return AgentService().handle_message(request.session_id, request.user_id, request.message)
+
+
+@router.post("/actions/{action_id}/confirm")
+def confirm_agent_action(action_id: str) -> dict[str, object]:
+    try:
+        return confirm_action(action_id)
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail="Action not found") from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@router.post("/actions/{action_id}/reject")
+def reject_agent_action(action_id: str) -> dict[str, object]:
+    try:
+        return reject_action(action_id)
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail="Action not found") from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc

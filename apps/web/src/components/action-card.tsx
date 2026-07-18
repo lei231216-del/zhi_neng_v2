@@ -1,14 +1,19 @@
 'use client'
 
-import { CheckCircle2, Clock3, XCircle } from 'lucide-react'
+import { CheckCircle2, Clock3, Loader2, XCircle } from 'lucide-react'
 import { useState } from 'react'
+import { confirmAgentAction, rejectAgentAction } from '@/lib/api'
 import type { ProposedAction } from '@/lib/types'
-
-type Decision = 'pending' | 'confirmed' | 'rejected'
 
 const actionLabels: Record<ProposedAction['action_type'], string> = {
   create_todo: '待办',
   create_leave_approval: '审批',
+}
+
+const statusLabels: Record<ProposedAction['status'], string> = {
+  proposed: '待确认',
+  executed: '已执行',
+  rejected: '已拒绝',
 }
 
 function formatPayloadValue(value: unknown): string {
@@ -24,21 +29,44 @@ function formatPayloadValue(value: unknown): string {
 }
 
 export function ActionCard({ action }: { action: ProposedAction }) {
-  const [decision, setDecision] = useState<Decision>('pending')
-  const payloadEntries = Object.entries(action.payload)
+  const [currentAction, setCurrentAction] = useState<ProposedAction>(action)
+  const [isMutating, setIsMutating] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const payloadEntries = Object.entries(currentAction.payload)
+  const resultEntries = Object.entries(currentAction.execution_result ?? {})
+  const isSettled = currentAction.status !== 'proposed'
+
+  async function handleAction(operation: 'confirm' | 'reject') {
+    setIsMutating(true)
+    setError(null)
+
+    try {
+      const updatedAction =
+        operation === 'confirm'
+          ? await confirmAgentAction(currentAction.action_id)
+          : await rejectAgentAction(currentAction.action_id)
+      setCurrentAction(updatedAction)
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Agent action failed')
+    } finally {
+      setIsMutating(false)
+    }
+  }
 
   return (
     <article className="action-card">
       <div className="action-header">
         <div>
-          <span className="meta-line">{actionLabels[action.action_type]}</span>
-          <p className="action-summary">{action.summary}</p>
+          <span className="meta-line">
+            {actionLabels[currentAction.action_type]} / {currentAction.action_id}
+          </span>
+          <p className="action-summary">{currentAction.summary}</p>
         </div>
-        <span className={`badge ${decision}`}>
-          {decision === 'pending' && <Clock3 size={14} />}
-          {decision === 'confirmed' && <CheckCircle2 size={14} />}
-          {decision === 'rejected' && <XCircle size={14} />}
-          {decision === 'pending' ? '待确认' : decision === 'confirmed' ? '已确认' : '已拒绝'}
+        <span className={`badge ${currentAction.status}`}>
+          {currentAction.status === 'proposed' && <Clock3 size={14} />}
+          {currentAction.status === 'executed' && <CheckCircle2 size={14} />}
+          {currentAction.status === 'rejected' && <XCircle size={14} />}
+          {statusLabels[currentAction.status]}
         </span>
       </div>
 
@@ -51,21 +79,44 @@ export function ActionCard({ action }: { action: ProposedAction }) {
         ))}
       </div>
 
+      {resultEntries.length > 0 && (
+        <div className="execution-result">
+          <span className="meta-line">执行结果</span>
+          <div className="payload-grid compact">
+            {resultEntries.map(([key, value]) => (
+              <div key={key} className="payload-row">
+                <span className="payload-key">{key}</span>
+                <span className="payload-value">{formatPayloadValue(value)}</span>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {currentAction.audit_event && (
+        <div className="audit-inline">
+          <strong>{currentAction.audit_event.event_type}</strong>
+          <span>{currentAction.audit_event.created_at}</span>
+        </div>
+      )}
+
+      {error && <div className="inline-error">{error}</div>}
+
       <div className="action-buttons">
         <button
           type="button"
           className="primary-button"
-          onClick={() => setDecision('confirmed')}
-          disabled={decision === 'confirmed'}
+          onClick={() => void handleAction('confirm')}
+          disabled={isSettled || isMutating}
         >
-          <CheckCircle2 size={16} />
+          {isMutating ? <Loader2 size={16} /> : <CheckCircle2 size={16} />}
           确认
         </button>
         <button
           type="button"
           className="secondary-button"
-          onClick={() => setDecision('rejected')}
-          disabled={decision === 'rejected'}
+          onClick={() => void handleAction('reject')}
+          disabled={isSettled || isMutating}
         >
           <XCircle size={16} />
           拒绝

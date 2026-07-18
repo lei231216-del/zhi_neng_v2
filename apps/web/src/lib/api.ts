@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import type { AgentResponse } from './types'
+import type { AgentResponse, ProposedAction } from './types'
 
 const citationSchema = z.object({
   document_name: z.string(),
@@ -16,18 +16,23 @@ const traceStepSchema = z
   })
   .catchall(z.unknown())
 
-const proposedActionSchema = z.object({
-  action_type: z.enum(['create_todo', 'create_leave_approval']),
-  summary: z.string(),
-  payload: z.record(z.unknown()),
-  requires_confirmation: z.boolean(),
-})
-
 const auditEventSchema = z.object({
   session_id: z.string(),
   event_type: z.string(),
   payload: z.record(z.unknown()),
   created_at: z.string(),
+})
+
+const proposedActionSchema = z.object({
+  action_id: z.string(),
+  session_id: z.string(),
+  action_type: z.enum(['create_todo', 'create_leave_approval']),
+  summary: z.string(),
+  payload: z.record(z.unknown()),
+  requires_confirmation: z.boolean(),
+  status: z.enum(['proposed', 'executed', 'rejected']),
+  execution_result: z.record(z.unknown()).nullable().optional(),
+  audit_event: auditEventSchema.nullable().optional(),
 })
 
 const agentResponseSchema = z.object({
@@ -55,4 +60,30 @@ export async function sendAgentMessage(message: string): Promise<AgentResponse> 
   }
 
   return agentResponseSchema.parse(await response.json())
+}
+
+export async function confirmAgentAction(actionId: string): Promise<ProposedAction> {
+  return mutateAgentAction(actionId, 'confirm')
+}
+
+export async function rejectAgentAction(actionId: string): Promise<ProposedAction> {
+  return mutateAgentAction(actionId, 'reject')
+}
+
+async function mutateAgentAction(
+  actionId: string,
+  operation: 'confirm' | 'reject',
+): Promise<ProposedAction> {
+  const response = await fetch(
+    `/api/agent/actions/${encodeURIComponent(actionId)}/${operation}`,
+    {
+      method: 'POST',
+    },
+  )
+
+  if (!response.ok) {
+    throw new Error(`Agent action ${operation} failed: ${response.status}`)
+  }
+
+  return proposedActionSchema.parse(await response.json())
 }
