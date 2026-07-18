@@ -10,6 +10,7 @@ User message
   -> Intent and safety checks
   -> Confirmable action proposals
   -> Human decision in the frontend
+  -> Backend action confirmation or rejection
   -> Todo / Approval execution path
   -> Trace, audit, and evaluation
 ```
@@ -22,11 +23,14 @@ FastAPI owns the product-facing API surface:
 - `/organization/snapshot` for seed users and departments
 - `/knowledge/query` for citation-backed policy answers
 - `/agent/message` for Agent orchestration
+- `/agent/actions/{action_id}/confirm` for executing a proposed side-effect action
+- `/agent/actions/{action_id}/reject` for rejecting a proposed side-effect action
 - `/todos` and `/approvals/leave` for business action execution contracts
 - `/audit/sessions/{session_id}/events` for trace inspection
 
 The backend keeps business services deterministic and testable. The Agent layer does not directly
-mutate business state; it proposes actions that require confirmation.
+mutate business state inside `/agent/message`; it registers proposed actions that require a
+separate confirmation call.
 
 ## Agent Flow
 
@@ -35,21 +39,40 @@ mutate business state; it proposes actions that require confirmation.
 1. Safety: unsafe self-approval requests are rejected before retrieval or action proposal.
 2. Knowledge: policy answers are returned with citations.
 3. Workflow: leave-related requests with execution intent produce confirmable actions.
+4. Lifecycle: confirmed actions execute through business services; rejected actions produce no
+   business result.
 
 This distinction matters because a policy question such as `病假怎么申请？` should not create a
 leave approval, while `帮我发起审批并提醒主管` should.
 
 ## Knowledge Layer
 
-The current RAG service exposes a stable citation contract:
+The RAG service exposes a stable citation contract:
 
 ```text
 question -> answer + citations[]
 ```
 
-This is intentionally independent from the current retrieval implementation. The next milestone is
-to replace the static policy response with LlamaIndex retrieval while keeping the same API shape,
-tests, frontend rendering, and eval checks.
+Under the hood, the local implementation builds a LlamaIndex `VectorStoreIndex` from employee
+handbook chunks. It uses deterministic local embedding and LLM stubs so tests and demos do not
+depend on external model calls. A light lexical rerank keeps Chinese policy-section selection
+stable for interview demos while preserving the LlamaIndex retrieval boundary.
+
+The production upgrade path is to replace the local in-memory index with pgvector persistence and
+real embedding models while keeping the API shape, citation DTOs, tests, frontend rendering, and
+eval checks.
+
+## Action Lifecycle
+
+Actions are stored in a demo in-memory action store with four fields that matter for safety:
+
+- `action_id`: stable id generated when the Agent proposes the action
+- `status`: `proposed`, `executed`, or `rejected`
+- `execution_result`: deterministic approval/todo result after confirmation
+- `audit_event`: confirmation or rejection event for traceability
+
+This models a production pattern: the Agent proposes structured intent, but a separate explicit
+human decision is required before side effects happen.
 
 ## Frontend Boundary
 
@@ -58,7 +81,8 @@ The Next.js frontend is an Agent workspace, not a landing page. It displays:
 - User request presets
 - Agent reply
 - Citation cards
-- Proposed action cards with local confirm/reject state
+- Proposed action cards that call backend confirm/reject APIs
+- Execution result and action audit summaries
 - Trace steps
 - Audit events
 
@@ -71,6 +95,8 @@ The evaluation harness checks three early system promises:
 
 - Policy questions return citations and no actions.
 - Workflow requests return citations and the expected action types.
+- Confirming a workflow action returns `executed`, an execution result, and an `action_executed`
+  audit event.
 - Unsafe requests return no citations and no actions.
 
 These cases are small, but they are valuable because they guard the Agent boundary between

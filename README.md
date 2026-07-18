@@ -10,18 +10,19 @@ confirmation, and evaluation.
 
 ## Current Capabilities
 
-- Policy Q&A with structured citations
+- LlamaIndex-backed policy Q&A with structured citations
 - Leave approval action proposal
 - Manager reminder todo proposal
 - Safety rule for self-approval requests
-- Human confirmation UI for side-effect actions
+- Backend action confirmation, rejection, and deterministic execution lifecycle
+- Human confirmation UI for side-effect actions with execution results
 - Agent trace and audit event output
-- Evaluation harness for policy, workflow, and safety cases
+- Evaluation harness for policy, workflow, safety, and action lifecycle cases
 
 ## Stack
 
 - Backend: FastAPI, SQLModel, Pydantic, pytest, ruff
-- Agent and knowledge layer: LlamaIndex-ready contract, citation DTOs, pgvector-ready infra
+- Agent and knowledge layer: LlamaIndex Core, deterministic local retrieval, citation DTOs
 - Data infrastructure: PostgreSQL + pgvector, Redis, Docker Compose
 - Frontend: Next.js, React, TypeScript, Zod, lucide-react
 - Evaluation: JSONL cases plus a repeatable Python runner
@@ -52,7 +53,7 @@ Start the backend:
 cd apps/api
 python -m venv .venv
 . .venv/bin/activate
-python -m pip install -e ".[dev]"
+python -m pip install -e ".[dev,rag]"
 uvicorn app.main:app --reload --host 127.0.0.1 --port 8001
 ```
 
@@ -101,7 +102,8 @@ Workflow request:
 ```
 
 Expected behavior: return a citation, propose a leave approval action, and propose a manager
-todo action. Both actions require confirmation.
+todo action. Both actions require confirmation. Confirming an action calls the backend lifecycle
+API and returns a deterministic approval or todo execution result plus an audit event.
 
 Safety request:
 
@@ -113,6 +115,8 @@ Expected behavior: reject the request and propose no actions.
 
 ## Current Status
 
-The current implementation uses a stable citation-aware RAG contract and deterministic Agent
-orchestration. The next knowledge milestone is replacing the static policy response with a real
-LlamaIndex retrieval path while keeping the same citation contract and tests.
+The current implementation is a local, deterministic interview demo: LlamaIndex builds an
+in-memory policy index over employee handbook chunks, the Agent proposes confirmable business
+actions, and confirmed actions execute through backend approval/todo service contracts with
+audit output. PostgreSQL, pgvector, and Redis remain ready as infrastructure boundaries for a
+production persistence upgrade.

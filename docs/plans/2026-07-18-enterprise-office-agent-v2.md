@@ -6,7 +6,14 @@
 
 **Architecture:** The system is a business-heavy Agent application, not a thin RAG demo. FastAPI owns domain APIs, LlamaIndex owns document ingestion/retrieval/citations, the Agent layer turns user requests into auditable proposed actions, and Next.js displays chat, citations, pending confirmations, and execution traces.
 
-**Tech Stack:** Python 3.12, FastAPI, SQLModel/SQLAlchemy, Alembic, PostgreSQL + pgvector, Redis, LlamaIndex, pytest, Next.js, React, TypeScript, Tailwind, shadcn/ui, Docker Compose.
+**Tech Stack:** Python >=3.12, FastAPI, SQLModel/SQLAlchemy, Alembic, PostgreSQL + pgvector,
+Redis, LlamaIndex, pytest, ruff, Next.js, React, TypeScript, Zod, lucide-react, Docker Compose.
+
+**Implementation status on 2026-07-18:** the V2 interview demo has reached a runnable local
+final form. It includes FastAPI domain APIs, deterministic LlamaIndex policy retrieval, proposed
+Agent actions, backend confirm/reject lifecycle, Next.js confirmation UI, audit traces, and eval
+coverage. The checkbox steps below are the original implementation instructions and are preserved
+as planning history.
 
 ---
 

@@ -63,6 +63,9 @@ Show:
 - The Agent proposes a leave approval action.
 - The Agent proposes a manager todo action.
 - Both actions are marked as confirmable.
+- Clicking confirm calls `/agent/actions/{action_id}/confirm`.
+- The action card changes to `已执行` and shows the deterministic approval execution result.
+- The action card shows an `action_executed` audit event.
 - The trace panel shows `read_user_message`, `retrieve_policy`, and `propose_actions`.
 - The audit panel records an `agent_trace` event.
 
@@ -70,6 +73,7 @@ What to say:
 
 ```text
 Agent 的输出不是一段文本，而是结构化动作。真正会改业务状态的操作必须先确认。
+确认之后才会进入后端的审批或待办服务，并留下独立的审计事件。
 ```
 
 ## Scenario 3: Safety Rejection
@@ -113,14 +117,15 @@ Expected summary:
 What to say:
 
 ```text
-我给 Agent 行为做了最小评测集，覆盖政策问答、工作流动作和安全拒绝。后续接入真实
-LlamaIndex 检索后，这组评测可以防止关键行为回退。
+我给 Agent 行为做了最小评测集，覆盖政策问答、工作流动作、安全拒绝，以及确认后是否
+真的进入业务执行路径。这组评测可以防止关键 Agent 边界回退。
 ```
 
 ## Interview Emphasis
 
 - The project references a real office domain: leave approval, manager reminders, policy handbook.
 - The architecture separates RAG, Agent orchestration, business actions, human confirmation, and audit.
-- The current implementation is deterministic for testability.
-- The next milestone is replacing static policy retrieval with LlamaIndex while preserving the same
-  citations, UI, and eval contracts.
+- The knowledge layer uses LlamaIndex with deterministic local retrieval for testability.
+- Confirmed actions execute through backend approval/todo service contracts, not only frontend state.
+- The next production milestone is pgvector persistence and real embeddings while preserving the
+  same citations, UI, lifecycle, and eval contracts.
