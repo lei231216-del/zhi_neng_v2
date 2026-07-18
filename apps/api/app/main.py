@@ -1,7 +1,7 @@
 from fastapi import FastAPI
 
 from app.core.config import settings
-from app.routers import approvals, auth, documents, organization, todos
+from app.routers import agent, approvals, auth, documents, organization, todos
 
 
 app = FastAPI(title="Enterprise Office Agent API")
@@ -10,6 +10,7 @@ app.include_router(organization.router)
 app.include_router(todos.router)
 app.include_router(approvals.router)
 app.include_router(documents.router)
+app.include_router(agent.router)
 
 
 @app.get("/health")
