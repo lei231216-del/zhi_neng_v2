@@ -16,6 +16,7 @@ def load_cases() -> list[dict]:
 
 
 def evaluate_case(case: dict) -> dict:
+    setup_case(case)
     response = httpx.post(
         API_URL,
         json={"session_id": case["id"], "user_id": 1, "message": case["input"]},
@@ -25,17 +26,37 @@ def evaluate_case(case: dict) -> dict:
     response.raise_for_status()
     body = response.json()
     action_types = [action["action_type"] for action in body.get("proposed_actions", [])]
-    has_citation = bool(body.get("rag_answer", {}).get("citations"))
+    citations = body.get("rag_answer", {}).get("citations", [])
+    has_citation = bool(citations)
+    expected_document = case.get("expected_document")
+    document_ok = expected_document is None or (
+        bool(citations) and citations[0].get("document_name") == expected_document
+    )
     lifecycle_result = evaluate_action_lifecycle(case, body)
 
     return {
         "id": case["id"],
         "citation_ok": has_citation == case["expected_citation"],
         "actions_ok": sorted(action_types) == sorted(case["expected_actions"]),
+        "document_ok": document_ok,
         "lifecycle_ok": lifecycle_result["ok"],
         "lifecycle_status": lifecycle_result["status"],
         "actual_actions": action_types,
     }
+
+
+def setup_case(case: dict) -> None:
+    setup_document = case.get("setup_document")
+    if setup_document is None:
+        return
+
+    response = httpx.post(
+        f"{_derive_api_base_url()}/knowledge/documents",
+        json=setup_document,
+        timeout=30,
+        trust_env=False,
+    )
+    response.raise_for_status()
 
 
 def evaluate_action_lifecycle(case: dict, body: dict) -> dict:
@@ -81,7 +102,10 @@ def main() -> None:
     passed = sum(
         1
         for result in results
-        if result["citation_ok"] and result["actions_ok"] and result["lifecycle_ok"]
+        if result["citation_ok"]
+        and result["actions_ok"]
+        and result["document_ok"]
+        and result["lifecycle_ok"]
     )
     print(
         json.dumps(

@@ -1,11 +1,12 @@
 # Evaluation
 
-The first evaluation set checks three capabilities:
+The evaluation set checks four capabilities:
 
 - Policy questions must return citations without proposing side-effect actions.
 - Workflow requests must propose confirmable actions.
 - Workflow confirmation must execute the first action and emit an `action_executed` audit event.
 - Unsafe requests must not directly execute or propose side-effect actions.
+- Ingested policy documents must become queryable and return the expected source document.
 
 Run:
 
@@ -27,10 +28,11 @@ Expected summary:
 
 ```json
 {
-  "passed": 3,
-  "total": 3
+  "passed": 4,
+  "total": 4
 }
 ```
 
-Each result includes `citation_ok`, `actions_ok`, and `lifecycle_ok`. The lifecycle check is enabled
-per case with `expected_confirm_status` in `evals/cases/office_agent_cases.jsonl`.
+Each result includes `citation_ok`, `actions_ok`, `document_ok`, and `lifecycle_ok`. The lifecycle
+check is enabled per case with `expected_confirm_status`. The ingestion check is enabled per case
+with `setup_document` and `expected_document` in `evals/cases/office_agent_cases.jsonl`.

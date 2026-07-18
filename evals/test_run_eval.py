@@ -1,0 +1,54 @@
+from evals import run_eval
+
+
+class FakeResponse:
+    def __init__(self, body: dict) -> None:
+        self._body = body
+
+    def raise_for_status(self) -> None:
+        return None
+
+    def json(self) -> dict:
+        return self._body
+
+
+def test_evaluate_case_uploads_setup_document_and_checks_expected_document(monkeypatch):
+    calls = []
+
+    def fake_post(url: str, **kwargs):
+        calls.append({"url": url, "json": kwargs.get("json")})
+        if url.endswith("/knowledge/documents"):
+            return FakeResponse({"filename": kwargs["json"]["filename"], "chunk_count": 1})
+        return FakeResponse(
+            {
+                "rag_answer": {
+                    "citations": [
+                        {
+                            "document_name": "加班调休制度.md",
+                            "chunk_id": "加班调休制度.md:chunk-1",
+                            "quote": "加班调休需要在三个工作日内提交调休申请。",
+                        }
+                    ]
+                },
+                "proposed_actions": [],
+            }
+        )
+
+    monkeypatch.setattr(run_eval.httpx, "post", fake_post)
+
+    result = run_eval.evaluate_case(
+        {
+            "id": "ingest-001",
+            "input": "加班调休怎么申请？",
+            "expected_citation": True,
+            "expected_actions": [],
+            "expected_document": "加班调休制度.md",
+            "setup_document": {
+                "filename": "加班调休制度.md",
+                "text": "加班调休需要在三个工作日内提交调休申请。",
+            },
+        }
+    )
+
+    assert calls[0]["url"].endswith("/knowledge/documents")
+    assert result["document_ok"] is True
