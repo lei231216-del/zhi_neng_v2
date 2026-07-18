@@ -1,3 +1,5 @@
+from dataclasses import dataclass
+
 from llama_index.core import Document, Settings, VectorStoreIndex
 from llama_index.core.embeddings import MockEmbedding
 from llama_index.core.llms import MockLLM
@@ -18,6 +20,12 @@ POLICY_TERM_WEIGHTS = {
 }
 
 
+@dataclass(frozen=True)
+class PolicyDocument:
+    document_name: str
+    text: str
+
+
 class LlamaPolicyIndex:
     def __init__(self) -> None:
         Settings.embed_model = MockEmbedding(embed_dim=384)
@@ -26,24 +34,30 @@ class LlamaPolicyIndex:
         self._document_count = 0
 
     def build_from_text(self, document_name: str, text: str) -> None:
-        chunks = [chunk.strip() for chunk in text.splitlines() if chunk.strip()]
-        if not chunks:
+        self.build_from_documents([PolicyDocument(document_name=document_name, text=text)])
+
+    def build_from_documents(self, documents: list[PolicyDocument]) -> None:
+        llama_documents = []
+        for document in documents:
+            chunks = [chunk.strip() for chunk in document.text.splitlines() if chunk.strip()]
+            for index, chunk in enumerate(chunks, start=1):
+                llama_documents.append(
+                    Document(
+                        text=chunk,
+                        metadata={
+                            "document_name": document.document_name,
+                            "chunk_id": f"{document.document_name}:chunk-{index}",
+                        },
+                    )
+                )
+
+        if not llama_documents:
             self._index = None
             self._document_count = 0
             return
 
-        documents = [
-            Document(
-                text=chunk,
-                metadata={
-                    "document_name": document_name,
-                    "chunk_id": f"{document_name}:chunk-{index}",
-                },
-            )
-            for index, chunk in enumerate(chunks, start=1)
-        ]
-        self._document_count = len(documents)
-        self._index = VectorStoreIndex.from_documents(documents)
+        self._document_count = len(llama_documents)
+        self._index = VectorStoreIndex.from_documents(llama_documents)
 
     def query(self, question: str) -> RagAnswer:
         if self._index is None:
@@ -75,7 +89,7 @@ class LlamaPolicyIndex:
         if not citations:
             return RagAnswer(question=question, answer="没有检索到相关制度。", citations=[])
 
-        answer = "根据员工手册，" + citations[0].quote
+        answer = f"根据{citations[0].document_name}，{citations[0].quote}"
         return RagAnswer(question=question, answer=answer, citations=citations)
 
 
