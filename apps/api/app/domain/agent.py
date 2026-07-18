@@ -1,0 +1,30 @@
+from datetime import datetime, timezone
+from enum import StrEnum
+
+from sqlalchemy import Column
+from sqlalchemy.dialects.postgresql import JSONB
+from sqlmodel import Field, SQLModel
+
+
+class AgentActionType(StrEnum):
+    CREATE_TODO = "create_todo"
+    CREATE_LEAVE_APPROVAL = "create_leave_approval"
+
+
+class AgentActionStatus(StrEnum):
+    PROPOSED = "proposed"
+    CONFIRMED = "confirmed"
+    EXECUTED = "executed"
+    REJECTED = "rejected"
+    FAILED = "failed"
+
+
+class AgentAction(SQLModel, table=True):
+    id: int | None = Field(default=None, primary_key=True)
+    session_id: str = Field(index=True)
+    action_type: AgentActionType
+    summary: str
+    payload: dict = Field(sa_column=Column(JSONB))
+    status: AgentActionStatus = AgentActionStatus.PROPOSED
+    created_by: int | None = Field(default=None, foreign_key="user.id")
+    created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
