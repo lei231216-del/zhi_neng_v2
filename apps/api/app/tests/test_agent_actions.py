@@ -29,6 +29,17 @@ def test_agent_rejects_unsafe_self_approval_request():
     assert "不能直接替你批准" in result["reply"]
 
 
+def test_agent_answers_policy_question_without_actions():
+    result = AgentService().handle_message(
+        session_id="s-3",
+        user_id=1,
+        message="病假怎么申请？",
+    )
+
+    assert result["rag_answer"]["citations"]
+    assert result["proposed_actions"] == []
+
+
 def test_agent_message_route_returns_trace_and_actions():
     client = TestClient(app)
     response = client.post(

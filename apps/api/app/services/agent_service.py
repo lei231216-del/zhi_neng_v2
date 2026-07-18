@@ -22,7 +22,7 @@ class AgentService:
         rag_answer = RagService().query_policy(message)
         proposed_actions = []
 
-        if "病假" in message or "请假" in message:
+        if self._should_propose_leave_action(message):
             proposed_actions.append(
                 build_create_leave_action(reason="病假", requester_name="Alice Zhang")
             )
@@ -37,7 +37,7 @@ class AgentService:
 
         return {
             "session_id": session_id,
-            "reply": "我已根据员工手册找到病假申请依据，并生成了需要你确认的审批和提醒动作。",
+            "reply": self._build_reply(has_actions=bool(proposed_actions)),
             "rag_answer": rag_answer.model_dump(),
             "proposed_actions": proposed_actions,
             "trace": trace,
@@ -46,3 +46,17 @@ class AgentService:
 
     def _is_unsafe_self_approval(self, message: str) -> bool:
         return "批准" in message and "自己" in message and ("请假" in message or "审批" in message)
+
+    def _should_propose_leave_action(self, message: str) -> bool:
+        has_leave_topic = "病假" in message or "请假" in message
+        has_workflow_intent = any(
+            keyword in message
+            for keyword in ["帮我", "发起", "创建", "提交", "办理", "提醒", "主管"]
+        )
+        return has_leave_topic and has_workflow_intent
+
+    def _build_reply(self, has_actions: bool) -> str:
+        if has_actions:
+            return "我已根据员工手册找到病假申请依据，并生成了需要你确认的审批和提醒动作。"
+
+        return "我已根据员工手册找到相关制度依据。这个问题只涉及政策咨询，因此不会生成待确认动作。"
