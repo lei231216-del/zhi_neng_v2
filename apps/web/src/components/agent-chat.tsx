@@ -6,6 +6,7 @@ import { sendAgentMessage } from '@/lib/api'
 import type { AgentResponse } from '@/lib/types'
 import { ActionCard } from './action-card'
 import { CitationList } from './citation-list'
+import { KnowledgeManager } from './knowledge-manager'
 import { TracePanel } from './trace-panel'
 
 const scenarios = [
@@ -135,6 +136,7 @@ export function AgentChat() {
         </section>
 
         <aside className="rail">
+          <KnowledgeManager />
           {response && (
             <>
               <CitationList citations={response.rag_answer.citations} />

@@ -4,6 +4,14 @@ export type Citation = {
   quote: string
 }
 
+export type KnowledgeDocumentSummary = {
+  document_id: string
+  filename: string
+  status: 'indexed'
+  chunk_count: number
+  created_at: string
+}
+
 export type ProposedAction = {
   action_id: string
   session_id: string

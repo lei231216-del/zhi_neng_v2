@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import type { AgentResponse, ProposedAction } from './types'
+import type { AgentResponse, KnowledgeDocumentSummary, ProposedAction } from './types'
 
 const citationSchema = z.object({
   document_name: z.string(),
@@ -48,6 +48,14 @@ const agentResponseSchema = z.object({
   audit_events: z.array(auditEventSchema).optional(),
 })
 
+const knowledgeDocumentSummarySchema = z.object({
+  document_id: z.string(),
+  filename: z.string(),
+  status: z.literal('indexed'),
+  chunk_count: z.number(),
+  created_at: z.string(),
+})
+
 export async function sendAgentMessage(message: string): Promise<AgentResponse> {
   const response = await fetch('/api/agent/message', {
     method: 'POST',
@@ -86,4 +94,33 @@ async function mutateAgentAction(
   }
 
   return proposedActionSchema.parse(await response.json())
+}
+
+export async function listKnowledgeDocuments(): Promise<KnowledgeDocumentSummary[]> {
+  const response = await fetch('/api/knowledge/documents', {
+    method: 'GET',
+  })
+
+  if (!response.ok) {
+    throw new Error(`Knowledge document list failed: ${response.status}`)
+  }
+
+  return z.array(knowledgeDocumentSummarySchema).parse(await response.json())
+}
+
+export async function ingestKnowledgeDocument(input: {
+  filename: string
+  text: string
+}): Promise<KnowledgeDocumentSummary> {
+  const response = await fetch('/api/knowledge/documents', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(input),
+  })
+
+  if (!response.ok) {
+    throw new Error(`Knowledge document ingest failed: ${response.status}`)
+  }
+
+  return knowledgeDocumentSummarySchema.parse(await response.json())
 }
