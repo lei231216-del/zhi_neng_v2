@@ -97,6 +97,35 @@ What to say:
 审批类操作有权限边界。这个例子展示 Agent 不只是会做事，也要知道什么不能做。
 ```
 
+## Scenario 4: Knowledge Ingestion
+
+In the knowledge manager on the right side, index:
+
+```text
+加班调休制度.md
+加班调休需要在三个工作日内提交调休申请，并关联加班记录。
+```
+
+Then ask:
+
+```text
+加班调休怎么申请？
+```
+
+Show:
+
+- The document list includes `加班调休制度.md` with indexed status.
+- The Agent returns an answer from the newly ingested document.
+- The citation source is `加班调休制度.md`.
+- No proposed action appears, because this is still policy consultation.
+
+What to say:
+
+```text
+这个阶段我把知识库从写死的员工手册升级成了可 ingestion 的索引流程。上传制度后会重建
+LlamaIndex 本地索引，查询时返回新文档的 citation。
+```
+
 ## Evaluation
 
 Run:
@@ -109,23 +138,24 @@ Expected summary:
 
 ```json
 {
-  "passed": 3,
-  "total": 3
+  "passed": 4,
+  "total": 4
 }
 ```
 
 What to say:
 
 ```text
-我给 Agent 行为做了最小评测集，覆盖政策问答、工作流动作、安全拒绝，以及确认后是否
-真的进入业务执行路径。这组评测可以防止关键 Agent 边界回退。
+我给 Agent 行为做了最小评测集，覆盖政策问答、工作流动作、安全拒绝、确认后是否
+真的进入业务执行路径，以及上传制度后能否被检索命中。这组评测可以防止关键 Agent
+边界回退。
 ```
 
 ## Interview Emphasis
 
 - The project references a real office domain: leave approval, manager reminders, policy handbook.
 - The architecture separates RAG, Agent orchestration, business actions, human confirmation, and audit.
-- The knowledge layer uses LlamaIndex with deterministic local retrieval for testability.
+- The knowledge layer supports ingestion and uses LlamaIndex with deterministic local retrieval for testability.
 - Confirmed actions execute through backend approval/todo service contracts, not only frontend state.
 - The next production milestone is pgvector persistence and real embeddings while preserving the
   same citations, UI, lifecycle, and eval contracts.

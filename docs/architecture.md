@@ -6,7 +6,7 @@ but a controlled workflow loop:
 ```text
 User message
   -> FastAPI /agent/message
-  -> Policy retrieval with citations
+  -> Policy retrieval with citations from seed or ingested documents
   -> Intent and safety checks
   -> Confirmable action proposals
   -> Human decision in the frontend
@@ -22,6 +22,7 @@ FastAPI owns the product-facing API surface:
 - `/auth/demo-login` for demo identity
 - `/organization/snapshot` for seed users and departments
 - `/knowledge/query` for citation-backed policy answers
+- `/knowledge/documents` for text policy ingestion and indexed document listing
 - `/agent/message` for Agent orchestration
 - `/agent/actions/{action_id}/confirm` for executing a proposed side-effect action
 - `/agent/actions/{action_id}/reject` for rejecting a proposed side-effect action
@@ -53,10 +54,12 @@ The RAG service exposes a stable citation contract:
 question -> answer + citations[]
 ```
 
-Under the hood, the local implementation builds a LlamaIndex `VectorStoreIndex` from employee
-handbook chunks. It uses deterministic local embedding and LLM stubs so tests and demos do not
-depend on external model calls. A light lexical rerank keeps Chinese policy-section selection
-stable for interview demos while preserving the LlamaIndex retrieval boundary.
+Under the hood, `KnowledgeBaseService` owns seed documents, ingested text documents, chunk
+metadata, and LlamaIndex rebuilds. The local implementation builds a LlamaIndex `VectorStoreIndex`
+from employee handbook chunks plus uploaded policy chunks. It uses deterministic local embedding
+and LLM stubs so tests and demos do not depend on external model calls. A light lexical rerank
+keeps Chinese policy-section selection stable for interview demos while preserving the LlamaIndex
+retrieval boundary.
 
 The production upgrade path is to replace the local in-memory index with pgvector persistence and
 real embedding models while keeping the API shape, citation DTOs, tests, frontend rendering, and
@@ -79,6 +82,7 @@ human decision is required before side effects happen.
 The Next.js frontend is an Agent workspace, not a landing page. It displays:
 
 - User request presets
+- Knowledge manager for text policy ingestion and indexed document listing
 - Agent reply
 - Citation cards
 - Proposed action cards that call backend confirm/reject APIs
@@ -98,6 +102,7 @@ The evaluation harness checks three early system promises:
 - Confirming a workflow action returns `executed`, an execution result, and an `action_executed`
   audit event.
 - Unsafe requests return no citations and no actions.
+- Ingested documents become queryable and return the expected citation document.
 
 These cases are small, but they are valuable because they guard the Agent boundary between
 answering, proposing, and refusing.

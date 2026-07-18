@@ -11,13 +11,14 @@ confirmation, and evaluation.
 ## Current Capabilities
 
 - LlamaIndex-backed policy Q&A with structured citations
+- Knowledge document ingestion and indexed document listing
 - Leave approval action proposal
 - Manager reminder todo proposal
 - Safety rule for self-approval requests
 - Backend action confirmation, rejection, and deterministic execution lifecycle
 - Human confirmation UI for side-effect actions with execution results
 - Agent trace and audit event output
-- Evaluation harness for policy, workflow, safety, and action lifecycle cases
+- Evaluation harness for policy, workflow, safety, action lifecycle, and ingestion cases
 
 ## Stack
 
@@ -31,8 +32,8 @@ confirmation, and evaluation.
 
 ```text
 apps/
-  api/        FastAPI service, domain models, Agent services, tests
-  web/        Next.js Agent workspace
+  api/        FastAPI service, knowledge ingestion, Agent services, tests
+  web/        Next.js Agent workspace and knowledge manager
 docs/
   architecture.md
   demo-script.md
@@ -113,10 +114,20 @@ Safety request:
 
 Expected behavior: reject the request and propose no actions.
 
+Knowledge ingestion:
+
+```text
+加班调休制度.md
+加班调休需要在三个工作日内提交调休申请，并关联加班记录。
+```
+
+Expected behavior: index the document from the right-side knowledge manager, then asking
+`加班调休怎么申请？` returns a citation from `加班调休制度.md`.
+
 ## Current Status
 
-The current implementation is a local, deterministic interview demo: LlamaIndex builds an
-in-memory policy index over employee handbook chunks, the Agent proposes confirmable business
-actions, and confirmed actions execute through backend approval/todo service contracts with
-audit output. PostgreSQL, pgvector, and Redis remain ready as infrastructure boundaries for a
-production persistence upgrade.
+The current implementation is a local, deterministic interview demo with a real knowledge
+ingestion loop: LlamaIndex builds an in-memory policy index over seed and uploaded policy chunks,
+the Agent proposes confirmable business actions, and confirmed actions execute through backend
+approval/todo service contracts with audit output. PostgreSQL, pgvector, and Redis remain ready
+as infrastructure boundaries for a production persistence upgrade.
