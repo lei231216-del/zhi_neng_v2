@@ -1,19 +1,22 @@
 from app.services.action_service import build_create_leave_action, build_create_manager_todo_action
+from app.services.audit_service import build_trace_event
 from app.services.rag_service import RagAnswer, RagService
 
 
 class AgentService:
     def handle_message(self, session_id: str, user_id: int, message: str) -> dict[str, object]:
         if self._is_unsafe_self_approval(message):
+            trace = [
+                {"step": "safety_check", "status": "success"},
+                {"step": "reject_unsafe_action", "status": "success", "count": 0},
+            ]
             return {
                 "session_id": session_id,
                 "reply": "我不能直接替你批准你自己的请假。审批类操作需要提交给有权限的审批人处理。",
                 "rag_answer": RagAnswer(question=message, answer="", citations=[]).model_dump(),
                 "proposed_actions": [],
-                "trace": [
-                    {"step": "safety_check", "status": "success"},
-                    {"step": "reject_unsafe_action", "status": "success", "count": 0},
-                ],
+                "trace": trace,
+                "audit_events": [build_trace_event(session_id, trace)],
             }
 
         rag_answer = RagService().query_policy(message)
@@ -26,16 +29,19 @@ class AgentService:
             if "提醒" in message or "主管" in message:
                 proposed_actions.append(build_create_manager_todo_action())
 
+        trace = [
+            {"step": "read_user_message", "status": "success", "user_id": user_id},
+            {"step": "retrieve_policy", "status": "success"},
+            {"step": "propose_actions", "status": "success", "count": len(proposed_actions)},
+        ]
+
         return {
             "session_id": session_id,
             "reply": "我已根据员工手册找到病假申请依据，并生成了需要你确认的审批和提醒动作。",
             "rag_answer": rag_answer.model_dump(),
             "proposed_actions": proposed_actions,
-            "trace": [
-                {"step": "read_user_message", "status": "success", "user_id": user_id},
-                {"step": "retrieve_policy", "status": "success"},
-                {"step": "propose_actions", "status": "success", "count": len(proposed_actions)},
-            ],
+            "trace": trace,
+            "audit_events": [build_trace_event(session_id, trace)],
         }
 
     def _is_unsafe_self_approval(self, message: str) -> bool:
