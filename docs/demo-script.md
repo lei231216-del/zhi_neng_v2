@@ -97,7 +97,33 @@ What to say:
 审批类操作有权限边界。这个例子展示 Agent 不只是会做事，也要知道什么不能做。
 ```
 
-## Scenario 4: Knowledge Ingestion
+## Scenario 4: Procurement Workflow
+
+Ask:
+
+```text
+我想采购 3 台 MacBook Pro，预算 6 万，给算法组新同事使用，帮我看看能不能走采购流程。
+```
+
+Show:
+
+- The workflow result extracts item, quantity, amount, department, and purpose.
+- The compliance diagnostics flag missing supplier/vendor and quote materials.
+- Procurement and budget policy citations are visible.
+- The approval chain includes department manager, finance, procurement, and general manager.
+- The proposed action is `create_procurement_request`.
+- The action requires confirmation before execution.
+- The trace/audit output records classification, retrieval, compliance, approval planning, and action proposal.
+
+What to say:
+
+```text
+这里不是把 RAG 回答直接当成采购判断。Retrieval 只负责给出制度 evidence，真正的金额阈值、
+IT 设备复核、缺材料风险和审批链由 deterministic rules 计算。因为缺 vendor 和 quote，
+确认前会被 safety gate 拦住，避免 Agent 把材料不完整的采购单直接推进执行。
+```
+
+## Scenario 5: Knowledge Ingestion
 
 In the knowledge manager on the right side, index:
 
@@ -139,8 +165,8 @@ Expected summary:
 
 ```json
 {
-  "passed": 4,
-  "total": 4
+  "passed": 5,
+  "total": 5
 }
 ```
 
@@ -148,14 +174,15 @@ What to say:
 
 ```text
 我给 Agent 行为做了最小评测集，覆盖政策问答、工作流动作、安全拒绝、确认后是否
-真的进入业务执行路径，以及上传制度后能否被检索命中。这组评测可以防止关键 Agent
-边界回退。
+真的进入业务执行路径、上传制度后能否被检索命中，以及 procurement-high-it-001
+这样的高金额 IT 采购 workflow case。这组评测可以防止关键 Agent 边界回退。
 ```
 
 ## Interview Emphasis
 
 - The project references a real office domain: leave approval, manager reminders, policy handbook.
 - The architecture separates RAG, Agent orchestration, business actions, human confirmation, and audit.
+- Procurement workflow analysis separates retrieval evidence from deterministic spending-control rules.
 - The knowledge layer supports ingestion and uses LlamaIndex with deterministic local retrieval for testability.
 - Confirmed actions execute through backend approval/todo service contracts, not only frontend state.
 - SQLModel persists Agent actions, audit events, and knowledge document metadata.

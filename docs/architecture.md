@@ -25,6 +25,7 @@ FastAPI owns the product-facing API surface:
 - `/knowledge/query` for citation-backed policy answers
 - `/knowledge/documents` for text policy ingestion and indexed document listing
 - `/agent/message` for Agent orchestration
+- `/workflows/analyze` for finance/procurement workflow analysis
 - `/agent/actions/{action_id}/confirm` for executing a proposed side-effect action
 - `/agent/actions/{action_id}/reject` for rejecting a proposed side-effect action
 - `/todos` and `/approvals/leave` for business action execution contracts
@@ -68,6 +69,18 @@ The current default database is SQLite for local reliability. PostgreSQL is avai
 retrieval index with pgvector persistence and real embedding models while keeping the API shape,
 citation DTOs, tests, frontend rendering, and eval checks.
 
+## Procurement Workflow Backbone
+
+Phase 4 adds `/workflows/analyze` for finance/procurement workflow analysis.
+The workflow service classifies procurement intent, extracts a structured
+request draft, retrieves procurement policy with LlamaIndex, runs deterministic
+compliance rules, plans an approval chain, registers a proposed procurement
+action, and emits an audit trace.
+
+Policy retrieval provides evidence; deterministic compliance rules make the
+pass/warning/block decisions. This split keeps the Agent explainable and avoids
+outsourcing spending-control correctness to generated text.
+
 ## Action Lifecycle
 
 Actions are persisted through the SQLModel action repository with four fields that matter for
@@ -105,12 +118,14 @@ backend. This keeps browser calls simple and avoids CORS friction during local d
 
 ## Evaluation
 
-The evaluation harness checks five system promises:
+The evaluation harness checks current system promises:
 
 - Policy questions return citations and no actions.
 - Workflow requests return citations and the expected action types.
 - Confirming a workflow action returns `executed`, an execution result, and an `action_executed`
   audit event.
+- Procurement workflow analysis returns extracted fields, policy citations, compliance
+  diagnostics, approval roles, and a confirmable procurement action proposal.
 - Unsafe requests return no citations and no actions.
 - Ingested documents become queryable and return the expected citation document.
 

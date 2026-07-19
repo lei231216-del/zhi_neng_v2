@@ -11,9 +11,11 @@ confirmation, and evaluation.
 ## Current Capabilities
 
 - LlamaIndex-backed policy Q&A with structured citations
+- Finance/procurement policy retrieval with structured citations
 - Knowledge document ingestion and indexed document listing
 - Leave approval action proposal
 - Manager reminder todo proposal
+- Procurement workflow analysis with extracted fields, compliance checks, approval chain, and confirmable action proposal
 - Safety rule for self-approval requests
 - Backend action confirmation, rejection, and deterministic execution lifecycle
 - SQLModel persistence for actions, audit events, and knowledge document metadata
@@ -117,6 +119,17 @@ Safety request:
 ```
 
 Expected behavior: reject the request and propose no actions.
+
+Procurement compliance demo:
+
+```text
+我想采购 3 台 MacBook Pro，预算 6 万，给算法组新同事使用，帮我看看能不能走采购流程。
+```
+
+Expected behavior: identify a procurement workflow, extract item, quantity, amount, department,
+and purpose, cite procurement and budget policies, flag missing supplier/vendor and quote
+materials, build a department manager / finance / procurement / general manager approval chain,
+and propose `create_procurement_request` as a confirmable action.
 
 Knowledge ingestion:
 
