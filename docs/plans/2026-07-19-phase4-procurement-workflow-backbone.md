@@ -1492,6 +1492,37 @@ Expected: working tree is clean before push, and remote branch receives the Phas
 
 ---
 
+## Completion Note
+
+Completed on 2026-07-19 as the Phase 4 procurement workflow backbone, with a final hardening pass for:
+
+- Procurement consultation/action boundary: concrete policy questions such as “我想了解采购 3 台电脑需要哪些审批？” are rejected by `/workflows/analyze` without action/audit side effects unless the user uses explicit execution intent.
+- Procurement confirmation safety: `create_procurement_request` confirmation now requires core draft fields plus vendor and quote before execution.
+- Compliance honesty: `procurement.self_approval_block` is a warning until approver identity resolution or manual independent-approver review verifies the applicant is not the sole approver.
+- Repeatable demos/evals: action IDs skip persisted collisions after service restart, so repeated HTTP eval/demo runs do not hit the `agentaction.action_id` unique constraint.
+- Demo accuracy: procurement is documented as an API workflow demo in this phase; frontend procurement UI remains a later phase.
+
+Final verification commands run:
+
+```bash
+cd /Users/lei/cursor/zhi_neng_v2/apps/api
+DATABASE_URL=sqlite:///./test_office_agent.db .venv/bin/pytest app/tests -v
+DATABASE_URL=sqlite:///./test_office_agent.db .venv/bin/ruff check app
+
+cd /Users/lei/cursor/zhi_neng_v2
+apps/api/.venv/bin/pytest evals/test_run_eval.py -v
+apps/api/.venv/bin/ruff check evals
+apps/api/.venv/bin/python evals/run_eval.py
+
+cd /Users/lei/cursor/zhi_neng_v2/apps/web
+npm run lint
+npm run build
+```
+
+Results: backend tests `93 passed, 1 warning`; backend lint passed; eval tests `7 passed`; eval lint passed; HTTP eval `5/5`; frontend lint/build passed.
+
+---
+
 ## Self-Review Checklist
 
 - Spec coverage:

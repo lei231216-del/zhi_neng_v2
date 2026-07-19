@@ -154,11 +154,11 @@ def _missing_materials_rule(draft: ProcurementRequestDraft) -> ComplianceCheckRe
 def _self_approval_rule() -> ComplianceCheckResult:
     return ComplianceCheckResult(
         rule_id="procurement.self_approval_block",
-        severity=ComplianceSeverity.PASS,
-        message="申请人不会作为唯一审批人。",
+        severity=ComplianceSeverity.WARNING,
+        message="审批人身份尚未解析，确认前需要校验独立审批人。",
         evidence=["采购申请必须经过独立审批人。"],
         required_fields=[],
-        suggested_next_step="保持独立审批链。",
+        suggested_next_step="由审批人解析或人工复核确认申请人不是唯一审批人。",
     )
 
 

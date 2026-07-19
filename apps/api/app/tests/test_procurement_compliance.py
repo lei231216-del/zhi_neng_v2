@@ -179,6 +179,31 @@ def test_missing_materials_ignore_stale_metadata_when_actual_fields_are_present(
     assert materials_result.required_fields == []
 
 
+def test_self_approval_rule_requires_independent_approver_verification():
+    draft = ProcurementRequestDraft(
+        item_name="白板笔",
+        quantity=20,
+        estimated_amount=800,
+        department="运营组",
+        business_purpose="会议室补充办公用品",
+        vendor="办公用品供应商",
+        quote="provided",
+        requested_by="Alice Zhang",
+        missing_fields=[],
+    )
+
+    results = evaluate_procurement_compliance(draft)
+    self_approval_result = next(
+        result
+        for result in results
+        if result.rule_id == "procurement.self_approval_block"
+    )
+
+    assert self_approval_result.severity == ComplianceSeverity.WARNING
+    assert "独立审批人" in self_approval_result.message
+    assert "不会作为唯一审批人" not in self_approval_result.message
+
+
 def test_planner_derives_roles_from_compliance_results():
     draft = ProcurementRequestDraft(
         item_name="白板笔",

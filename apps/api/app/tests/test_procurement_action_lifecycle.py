@@ -89,8 +89,11 @@ def _replace_persisted_draft_field(
         session.commit()
 
 
-def _assert_confirmation_is_blocked(action_id: str) -> None:
-    with pytest.raises(ValueError, match="vendor and quote"):
+def _assert_confirmation_is_blocked(
+    action_id: str,
+    expected_message: str = "vendor and quote",
+) -> None:
+    with pytest.raises(ValueError, match=expected_message):
         confirm_action(action_id)
 
     stored_action = get_action_by_action_id(action_id)
@@ -166,6 +169,30 @@ def test_procurement_action_with_missing_vendor_or_quote_is_blocked_on_confirmat
     )
 
     _assert_confirmation_is_blocked(actions[0]["action_id"])
+
+
+@pytest.mark.parametrize(
+    ("field_name", "malformed_value"),
+    [
+        ("item_name", None),
+        ("quantity", None),
+        ("estimated_amount", None),
+        ("department", ""),
+        ("business_purpose", "  "),
+    ],
+)
+def test_procurement_action_with_missing_core_fields_is_blocked_on_confirmation(
+    field_name: str,
+    malformed_value: object,
+) -> None:
+    actions = _build_action(_ready_draft())
+    action_id = actions[0]["action_id"]
+    _replace_persisted_draft_field(action_id, field_name, malformed_value)
+
+    _assert_confirmation_is_blocked(
+        action_id,
+        expected_message="complete core fields",
+    )
 
 
 @pytest.mark.parametrize(

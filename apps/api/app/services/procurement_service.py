@@ -6,6 +6,14 @@ from app.domain.procurement import (
     ProcurementRequestDraft,
 )
 
+CORE_CONFIRMATION_FIELDS = [
+    "item_name",
+    "quantity",
+    "estimated_amount",
+    "department",
+    "business_purpose",
+]
+
 
 def build_create_procurement_action(
     draft: ProcurementRequestDraft,
@@ -37,6 +45,17 @@ def build_procurement_request_result(payload: dict[str, object]) -> dict[str, ob
     if not isinstance(draft, dict):
         raise ValueError("Procurement action payload must include draft")
 
+    missing_core_fields = [
+        field_name
+        for field_name in CORE_CONFIRMATION_FIELDS
+        if not _has_confirmation_field_value(field_name, draft.get(field_name))
+    ]
+    if missing_core_fields:
+        raise ValueError(
+            "Procurement request requires complete core fields before confirmation: "
+            + ", ".join(missing_core_fields)
+        )
+
     if not _has_non_empty_string(draft.get("vendor")) or not _has_non_empty_string(
         draft.get("quote")
     ):
@@ -59,6 +78,12 @@ def _has_non_empty_string(value: object) -> bool:
     if not isinstance(value, str):
         return False
     return bool(value.strip())
+
+
+def _has_confirmation_field_value(field_name: str, value: object) -> bool:
+    if field_name in {"quantity", "estimated_amount"}:
+        return isinstance(value, int) and not isinstance(value, bool) and value > 0
+    return _has_non_empty_string(value)
 
 
 def _build_request_id(draft: dict[str, object], action_id: object) -> str:

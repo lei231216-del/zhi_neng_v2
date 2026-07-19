@@ -97,12 +97,18 @@ What to say:
 审批类操作有权限边界。这个例子展示 Agent 不只是会做事，也要知道什么不能做。
 ```
 
-## Scenario 4: Procurement Workflow
+## Scenario 4: Procurement Workflow API Demo
 
-Ask:
+Call `/workflows/analyze`:
 
-```text
-我想采购 3 台 MacBook Pro，预算 6 万，给算法组新同事使用，帮我看看能不能走采购流程。
+```bash
+curl -s http://127.0.0.1:8001/workflows/analyze \
+  -H "Content-Type: application/json" \
+  -d '{
+    "session_id": "procurement-demo-1",
+    "user_id": 1,
+    "message": "我想采购 3 台 MacBook Pro，预算 6 万，给算法组新同事使用，帮我看看能不能走采购流程。"
+  }'
 ```
 
 Show:
@@ -118,9 +124,10 @@ Show:
 What to say:
 
 ```text
-这里不是把 RAG 回答直接当成采购判断。Retrieval 只负责给出制度 evidence，真正的金额阈值、
-IT 设备复核、缺材料风险和审批链由 deterministic rules 计算。因为缺 vendor 和 quote，
-确认前会被 safety gate 拦住，避免 Agent 把材料不完整的采购单直接推进执行。
+这一阶段采购流还没有放进前端，我会用 API 展示核心能力。这里不是把 RAG 回答直接当成
+采购判断。Retrieval 只负责给出制度 evidence，真正的金额阈值、IT 设备复核、缺材料风险和
+审批链由 deterministic rules 计算。本 demo 因为缺 vendor 和 quote，确认前会被 safety gate
+拦住；审批人身份解析以 warning 提醒人工复核，避免 Agent 把材料或权限不完整的采购单直接推进执行。
 ```
 
 ## Scenario 5: Knowledge Ingestion

@@ -40,6 +40,11 @@ def test_workflows_analyze_route_returns_procurement_analysis():
         "采购制度是什么？",
         "我想了解采购制度是什么？",
         "我想咨询采购制度是什么？",
+        "我想了解采购 3 台电脑需要哪些审批？",
+        "我想咨询采购 3 台电脑需要哪些审批？",
+        "我想咨询一下，我想采购 3 台电脑需要哪些审批？",
+        "请问我想采购 3 台电脑需要哪些审批？",
+        "请问采购 3 台电脑需要哪些审批？",
     ],
 )
 def test_workflows_analyze_route_rejects_policy_question_without_action(message):

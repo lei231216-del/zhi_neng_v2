@@ -78,6 +78,11 @@ def test_procurement_policy_question_is_rejected_without_registering_action():
     [
         "我想了解采购制度是什么？",
         "我想咨询采购制度是什么？",
+        "我想了解采购 3 台电脑需要哪些审批？",
+        "我想咨询采购 3 台电脑需要哪些审批？",
+        "我想咨询一下，我想采购 3 台电脑需要哪些审批？",
+        "请问我想采购 3 台电脑需要哪些审批？",
+        "请问采购 3 台电脑需要哪些审批？",
     ],
 )
 def test_procurement_consultation_question_is_rejected_without_side_effects(message):

@@ -50,7 +50,11 @@ def register_proposed_actions(
     registered_actions = []
 
     for index, action in enumerate(actions, start=1):
-        action_id = f"{session_id}-{next(_ACTION_SEQUENCE)}-{index}-{action['action_type']}"
+        action_id = _build_unique_action_id(
+            session_id=session_id,
+            action_index=index,
+            action_type=str(action["action_type"]),
+        )
         proposed_action = {
             **action,
             "action_id": action_id,
@@ -64,6 +68,18 @@ def register_proposed_actions(
         registered_actions.append(dict(proposed_action))
 
     return registered_actions
+
+
+def _build_unique_action_id(
+    session_id: str,
+    action_index: int,
+    action_type: str,
+) -> str:
+    while True:
+        sequence_number = next(_ACTION_SEQUENCE)
+        action_id = f"{session_id}-{sequence_number}-{action_index}-{action_type}"
+        if get_action_by_action_id(action_id) is None:
+            return action_id
 
 
 def confirm_action(action_id: str) -> dict[str, object]:
