@@ -8,6 +8,7 @@ from sqlmodel import Field, SQLModel
 class AgentActionType(StrEnum):
     CREATE_TODO = "create_todo"
     CREATE_LEAVE_APPROVAL = "create_leave_approval"
+    CREATE_PROCUREMENT_REQUEST = "create_procurement_request"
 
 
 class AgentActionStatus(StrEnum):
