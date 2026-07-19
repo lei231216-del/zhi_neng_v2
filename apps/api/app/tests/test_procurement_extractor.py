@@ -29,8 +29,35 @@ def test_marks_core_fields_missing_when_message_is_too_sparse():
     assert draft.estimated_amount is None
     assert draft.department is None
     assert "item_name" in draft.missing_fields
+    assert "quantity" in draft.missing_fields
     assert "estimated_amount" in draft.missing_fields
     assert "department" in draft.missing_fields
+    assert "business_purpose" in draft.missing_fields
+
+
+def test_extracts_generic_quantity_unit_item_name():
+    draft = extract_procurement_request(
+        message="我想采购 3 台显示器，预算 2 万，给设计组使用",
+        requested_by="Alice Zhang",
+    )
+
+    assert draft.item_name == "显示器"
+    assert draft.quantity == 3
+    assert draft.estimated_amount == 20000
+    assert draft.department == "设计组"
+    assert draft.business_purpose == "给设计组使用"
+
+
+def test_quote_amount_does_not_become_estimated_amount_without_budget_language():
+    draft = extract_procurement_request(
+        message="供应商 Apple Store 报价 6 万",
+        requested_by="Alice Zhang",
+    )
+
+    assert draft.vendor == "Apple Store"
+    assert draft.quote == "6 万"
+    assert draft.estimated_amount is None
+    assert "estimated_amount" in draft.missing_fields
 
 
 def test_extracts_vendor_and_concrete_quote_without_punctuation_delimiter():

@@ -36,7 +36,11 @@ def _extract_item_name(message: str) -> str | None:
     if "电脑" in message or "笔记本" in message:
         return "笔记本电脑"
 
-    match = re.search(r"采购\s*(\S+)", message)
+    match = re.search(
+        r"采购\s*(?:\d+\s*[台个件]\s*)?(.+?)(?:\s*(?:预算|金额|报价|quote)|[，。,.]|$)",
+        message,
+        re.IGNORECASE,
+    )
     if match:
         item_name = match.group(1).strip("，。,. ")
         if item_name in {"流程"}:
@@ -53,7 +57,7 @@ def _extract_quantity(message: str) -> int | None:
 
 
 def _extract_amount(message: str) -> int | None:
-    wan_match = re.search(r"(?:预算|金额)?\s*(\d+(?:\.\d+)?)\s*万", message)
+    wan_match = re.search(r"(?:预算|金额)\s*(\d+(?:\.\d+)?)\s*万", message)
     if wan_match:
         return int(float(wan_match.group(1)) * 10000)
 
