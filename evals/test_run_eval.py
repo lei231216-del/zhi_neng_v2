@@ -151,6 +151,37 @@ def test_evaluate_case_normalizes_base_url_and_api_path(monkeypatch):
     assert calls[0]["url"] == "http://127.0.0.1:8002/workflows/analyze"
 
 
+def test_evaluate_case_normalizes_api_url_without_api_path(monkeypatch):
+    calls = []
+
+    def fake_post(url: str, **kwargs):
+        calls.append({"url": url, "json": kwargs.get("json")})
+        return FakeResponse(
+            {
+                "workflow_type": None,
+                "approval_chain": [],
+                "compliance_results": [],
+                "rag_answer": {"citations": []},
+                "proposed_actions": [],
+            }
+        )
+
+    monkeypatch.setenv("OFFICE_AGENT_API_URL", "http://127.0.0.1:8002/agent/message/")
+    monkeypatch.setattr(run_eval, "API_URL", "http://127.0.0.1:8002/agent/message/")
+    monkeypatch.setattr(run_eval.httpx, "post", fake_post)
+
+    run_eval.evaluate_case(
+        {
+            "id": "policy-001",
+            "input": "病假怎么申请？",
+            "expected_citation": False,
+            "expected_actions": [],
+        }
+    )
+
+    assert calls[0]["url"] == "http://127.0.0.1:8002/agent/message"
+
+
 def test_evaluate_workflow_expectations_checks_compliance_result_details():
     result = evaluate_workflow_expectations(
         case={

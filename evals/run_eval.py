@@ -194,7 +194,7 @@ def _case_url(case: dict) -> str:
     if api_path:
         return _join_url(_derive_api_base_url(), api_path)
     if os.getenv("OFFICE_AGENT_API_URL"):
-        return API_URL
+        return API_URL.rstrip("/")
     return _join_url(_derive_api_base_url(), "/agent/message")
 
 
