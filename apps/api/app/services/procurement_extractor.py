@@ -57,14 +57,21 @@ def _extract_quantity(message: str) -> int | None:
 
 
 def _extract_amount(message: str) -> int | None:
-    wan_match = re.search(r"(?:预算|金额)\s*(\d+(?:\.\d+)?)\s*万", message)
-    if wan_match:
+    for wan_match in re.finditer(r"(?:预算|金额)\s*(\d+(?:\.\d+)?)\s*万", message):
+        if _is_quote_amount_match(message, wan_match.start()):
+            continue
         return int(float(wan_match.group(1)) * 10000)
 
-    yuan_match = re.search(r"(?:预算|金额)\s*(\d{4,})", message)
-    if yuan_match:
+    for yuan_match in re.finditer(r"(?:预算|金额)\s*(\d{4,})", message):
+        if _is_quote_amount_match(message, yuan_match.start()):
+            continue
         return int(yuan_match.group(1))
     return None
+
+
+def _is_quote_amount_match(message: str, match_start: int) -> bool:
+    prefix = message[:match_start].rstrip()
+    return prefix.endswith("报价") or prefix.lower().endswith("quote")
 
 
 def _extract_department(message: str) -> str | None:
@@ -99,6 +106,7 @@ def _extract_quote(message: str) -> str | None:
         return None
 
     quote = match.group(1).strip()
+    quote = re.sub(r"^(?:金额|amount)\s*", "", quote, flags=re.IGNORECASE)
     if not quote or quote.startswith(("还没", "没", "未", "暂无", "待")):
         return None
     if "没拿到" in quote or "未提供" in quote:

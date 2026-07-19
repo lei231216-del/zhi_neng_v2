@@ -60,6 +60,18 @@ def test_quote_amount_does_not_become_estimated_amount_without_budget_language()
     assert "estimated_amount" in draft.missing_fields
 
 
+def test_quote_amount_wording_does_not_become_estimated_amount():
+    draft = extract_procurement_request(
+        message="供应商 Apple Store 报价金额 6 万",
+        requested_by="Alice",
+    )
+
+    assert draft.vendor == "Apple Store"
+    assert draft.quote == "6 万"
+    assert draft.estimated_amount is None
+    assert "estimated_amount" in draft.missing_fields
+
+
 def test_extracts_vendor_and_concrete_quote_without_punctuation_delimiter():
     draft = extract_procurement_request(
         message="供应商 Apple Store 报价 60000",
