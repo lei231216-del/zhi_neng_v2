@@ -112,3 +112,114 @@ def test_evaluate_case_uses_case_api_path_for_workflow(monkeypatch):
 
     assert calls[0]["url"].endswith("/workflows/analyze")
     assert result["workflow_ok"] is True
+
+
+def test_evaluate_case_normalizes_base_url_and_api_path(monkeypatch):
+    calls = []
+
+    def fake_post(url: str, **kwargs):
+        calls.append({"url": url, "json": kwargs.get("json")})
+        return FakeResponse(
+            {
+                "workflow_type": "procurement_request",
+                "approval_chain": [{"role": "department_manager"}],
+                "compliance_results": [{"rule_id": "procurement.amount_threshold"}],
+                "rag_answer": {"citations": []},
+                "proposed_actions": [
+                    {"action_type": "create_procurement_request", "action_id": "action-1"}
+                ],
+            }
+        )
+
+    monkeypatch.setenv("OFFICE_AGENT_BASE_URL", "http://127.0.0.1:8002/")
+    monkeypatch.setattr(run_eval, "API_BASE_URL", "http://127.0.0.1:8002/")
+    monkeypatch.setattr(run_eval.httpx, "post", fake_post)
+
+    run_eval.evaluate_case(
+        {
+            "id": "procurement-high-it-001",
+            "api_path": "/workflows/analyze",
+            "input": "我想采购 3 台 MacBook Pro，预算 6 万。",
+            "expected_citation": False,
+            "expected_actions": ["create_procurement_request"],
+            "expected_workflow_type": "procurement_request",
+            "expected_approval_roles": ["department_manager"],
+            "expected_compliance_rule_ids": ["procurement.amount_threshold"],
+        }
+    )
+
+    assert calls[0]["url"] == "http://127.0.0.1:8002/workflows/analyze"
+
+
+def test_evaluate_workflow_expectations_checks_compliance_result_details():
+    result = evaluate_workflow_expectations(
+        case={
+            "expected_workflow_type": "procurement_request",
+            "expected_approval_roles": ["department_manager"],
+            "expected_compliance_rule_ids": ["procurement.missing_materials"],
+            "expected_compliance_results": [
+                {
+                    "rule_id": "procurement.missing_materials",
+                    "severity": "block",
+                    "required_fields": ["vendor", "quote"],
+                }
+            ],
+        },
+        body={
+            "workflow_type": "procurement_request",
+            "approval_chain": [{"role": "department_manager"}],
+            "compliance_results": [
+                {
+                    "rule_id": "procurement.missing_materials",
+                    "severity": "pass",
+                    "required_fields": [],
+                }
+            ],
+        },
+    )
+
+    assert result["ok"] is False
+    assert result["workflow_type_ok"] is True
+    assert result["actual_approval_roles"] == ["department_manager"]
+    assert result["missing_approval_roles"] == []
+    assert result["actual_compliance_rule_ids"] == ["procurement.missing_materials"]
+    assert result["missing_compliance_rule_ids"] == []
+    assert result["missing_compliance_results"] == [
+        {
+            "rule_id": "procurement.missing_materials",
+            "expected_severity": "block",
+            "actual_severity": "pass",
+            "missing_required_fields": ["vendor", "quote"],
+        }
+    ]
+
+
+def test_evaluate_workflow_expectations_accepts_matching_compliance_result_details():
+    result = evaluate_workflow_expectations(
+        case={
+            "expected_workflow_type": "procurement_request",
+            "expected_approval_roles": ["department_manager"],
+            "expected_compliance_rule_ids": ["procurement.missing_materials"],
+            "expected_compliance_results": [
+                {
+                    "rule_id": "procurement.missing_materials",
+                    "severity": "warning",
+                    "required_fields": ["vendor", "quote"],
+                }
+            ],
+        },
+        body={
+            "workflow_type": "procurement_request",
+            "approval_chain": [{"role": "department_manager"}],
+            "compliance_results": [
+                {
+                    "rule_id": "procurement.missing_materials",
+                    "severity": "warning",
+                    "required_fields": ["vendor", "quote"],
+                }
+            ],
+        },
+    )
+
+    assert result["ok"] is True
+    assert result["missing_compliance_results"] == []

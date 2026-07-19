@@ -44,6 +44,12 @@ def evaluate_case(case: dict) -> dict:
         "lifecycle_status": lifecycle_result["status"],
         "workflow_ok": workflow_result["ok"],
         "workflow_type": workflow_result["workflow_type"],
+        "workflow_type_ok": workflow_result["workflow_type_ok"],
+        "actual_approval_roles": workflow_result["actual_approval_roles"],
+        "missing_approval_roles": workflow_result["missing_approval_roles"],
+        "actual_compliance_rule_ids": workflow_result["actual_compliance_rule_ids"],
+        "missing_compliance_rule_ids": workflow_result["missing_compliance_rule_ids"],
+        "missing_compliance_results": workflow_result["missing_compliance_results"],
         "actual_actions": action_types,
     }
 
@@ -54,7 +60,7 @@ def setup_case(case: dict) -> None:
         return
 
     response = httpx.post(
-        f"{_derive_api_base_url()}/knowledge/documents",
+        _join_url(_derive_api_base_url(), "/knowledge/documents"),
         json=setup_document,
         timeout=30,
         trust_env=False,
@@ -73,7 +79,10 @@ def evaluate_action_lifecycle(case: dict, body: dict) -> dict:
 
     action_id = actions[0]["action_id"]
     response = httpx.post(
-        f"{_derive_api_base_url()}/agent/actions/{quote(action_id, safe='')}/confirm",
+        _join_url(
+            _derive_api_base_url(),
+            f"/agent/actions/{quote(action_id, safe='')}/confirm",
+        ),
         timeout=30,
         trust_env=False,
     )
@@ -94,37 +103,111 @@ def evaluate_action_lifecycle(case: dict, body: dict) -> dict:
 
 def evaluate_workflow_expectations(case: dict, body: dict) -> dict:
     expected_workflow_type = case.get("expected_workflow_type")
-    if expected_workflow_type is None:
-        return {"ok": True, "workflow_type": None}
-
-    workflow_type_ok = body.get("workflow_type") == expected_workflow_type
     expected_roles = case.get("expected_approval_roles", [])
-    actual_roles = [step.get("role") for step in body.get("approval_chain", [])]
     expected_rules = case.get("expected_compliance_rule_ids", [])
-    actual_rules = [result.get("rule_id") for result in body.get("compliance_results", [])]
+    expected_results = case.get("expected_compliance_results", [])
+
+    if (
+        expected_workflow_type is None
+        and not expected_roles
+        and not expected_rules
+        and not expected_results
+    ):
+        return {
+            "ok": True,
+            "workflow_type": None,
+            "workflow_type_ok": True,
+            "actual_approval_roles": [],
+            "missing_approval_roles": [],
+            "actual_compliance_rule_ids": [],
+            "missing_compliance_rule_ids": [],
+            "missing_compliance_results": [],
+        }
+
+    workflow_type = body.get("workflow_type")
+    workflow_type_ok = (
+        expected_workflow_type is None or workflow_type == expected_workflow_type
+    )
+    actual_roles = [step.get("role") for step in body.get("approval_chain", [])]
+    missing_roles = [role for role in expected_roles if role not in actual_roles]
+    actual_results = body.get("compliance_results", [])
+    actual_rules = [result.get("rule_id") for result in actual_results]
+    missing_rules = [rule_id for rule_id in expected_rules if rule_id not in actual_rules]
+    actual_by_rule = {result.get("rule_id"): result for result in actual_results}
+    missing_results = [
+        missing_result
+        for missing_result in (
+            _evaluate_expected_compliance_result(expected_result, actual_by_rule)
+            for expected_result in expected_results
+        )
+        if missing_result is not None
+    ]
 
     return {
         "ok": (
             workflow_type_ok
-            and all(role in actual_roles for role in expected_roles)
-            and all(rule_id in actual_rules for rule_id in expected_rules)
+            and not missing_roles
+            and not missing_rules
+            and not missing_results
         ),
-        "workflow_type": body.get("workflow_type"),
+        "workflow_type": workflow_type,
+        "workflow_type_ok": workflow_type_ok,
+        "actual_approval_roles": actual_roles,
+        "missing_approval_roles": missing_roles,
+        "actual_compliance_rule_ids": actual_rules,
+        "missing_compliance_rule_ids": missing_rules,
+        "missing_compliance_results": missing_results,
     }
+
+
+def _evaluate_expected_compliance_result(
+    expected_result: dict, actual_by_rule: dict
+) -> dict | None:
+    rule_id = expected_result["rule_id"]
+    actual_result = actual_by_rule.get(rule_id)
+    expected_severity = expected_result.get("severity")
+    actual_severity = actual_result.get("severity") if actual_result else None
+    expected_fields = expected_result.get("required_fields", [])
+    actual_fields = actual_result.get("required_fields", []) if actual_result else []
+    missing_required_fields = [
+        field for field in expected_fields if field not in actual_fields
+    ]
+
+    if (
+        actual_result is not None
+        and (expected_severity is None or actual_severity == expected_severity)
+        and not missing_required_fields
+    ):
+        return None
+
+    missing_result = {"rule_id": rule_id}
+    if expected_severity is not None:
+        missing_result["expected_severity"] = expected_severity
+        missing_result["actual_severity"] = actual_severity
+    if expected_fields:
+        missing_result["missing_required_fields"] = missing_required_fields
+    return missing_result
 
 
 def _case_url(case: dict) -> str:
     api_path = case.get("api_path")
     if api_path:
-        return f"{_derive_api_base_url()}{api_path}"
-    return API_URL
+        return _join_url(_derive_api_base_url(), api_path)
+    if os.getenv("OFFICE_AGENT_API_URL"):
+        return API_URL
+    return _join_url(_derive_api_base_url(), "/agent/message")
+
+
+def _join_url(base_url: str, api_path: str) -> str:
+    return f"{base_url.rstrip('/')}/{api_path.lstrip('/')}"
 
 
 def _derive_api_base_url() -> str:
     if os.getenv("OFFICE_AGENT_BASE_URL"):
         return API_BASE_URL
-    if API_URL.endswith("/agent/message"):
-        return API_URL.removesuffix("/agent/message")
+    api_url = API_URL.rstrip("/")
+    if api_url.endswith("/agent/message"):
+        return api_url.removesuffix("/agent/message")
     return API_BASE_URL
 
 
