@@ -58,6 +58,20 @@ def test_policy_question_is_rejected_without_registering_action():
     assert actions == []
 
 
+def test_procurement_policy_question_is_rejected_without_registering_action():
+    with pytest.raises(ValueError):
+        WorkflowAnalysisService().analyze(
+            session_id="procurement-policy-question-1",
+            user_id=1,
+            message="采购制度是什么？",
+        )
+
+    with Session(engine) as session:
+        actions = session.exec(select(AgentAction)).all()
+
+    assert actions == []
+
+
 def test_analyze_procurement_request_persists_requester_identity():
     result = WorkflowAnalysisService().analyze(
         session_id="proc-flow-identity",

@@ -1,3 +1,5 @@
+import re
+
 from app.domain.procurement import WorkflowAnalysisResult, WorkflowType
 from app.repositories.users import get_demo_user_by_id
 from app.services.action_service import register_proposed_actions
@@ -106,15 +108,56 @@ def _classify_workflow(
 
 
 def _has_procurement_action_intent(message: str) -> bool:
-    explicit_procurement_terms = ["采购", "购买", "买"]
-    if any(term in message for term in explicit_procurement_terms):
+    procurement_topic_terms = [
+        "采购",
+        "购买",
+        "买",
+        "供应商",
+        "报价",
+        "MacBook",
+        "电脑",
+        "笔记本",
+        "IT设备",
+        "设备",
+    ]
+    if not any(term in message for term in procurement_topic_terms):
+        return False
+
+    has_action_intent = any(
+        term in message
+        for term in [
+            "帮我",
+            "想",
+            "发起",
+            "创建",
+            "提交",
+            "走流程",
+            "走采购流程",
+            "办理",
+            "申请",
+            "需要采购",
+        ]
+    )
+    has_request_shape = _has_procurement_request_shape(message)
+
+    if _is_policy_question(message) and not (has_action_intent or has_request_shape):
+        return False
+
+    return has_action_intent or has_request_shape
+
+
+def _has_procurement_request_shape(message: str) -> bool:
+    if re.search(r"(?:采购|购买|买)\s*\d+(?:\.\d+)?\s*[台个件套部批]?", message):
         return True
 
-    procurement_context_terms = ["供应商", "报价", "MacBook", "电脑", "笔记本", "IT设备"]
-    action_intent_terms = ["帮我", "想", "发起", "创建", "提交", "走流程", "办理", "申请"]
-    return any(term in message for term in procurement_context_terms) and any(
-        term in message for term in action_intent_terms
+    return bool(
+        re.search(r"(?:采购|购买|买).*(?:预算|金额)\s*\d+(?:\.\d+)?\s*(?:万|元)?", message)
     )
+
+
+def _is_policy_question(message: str) -> bool:
+    policy_question_terms = ["制度是什么", "怎么规定", "哪些制度", "需要哪些审批"]
+    return any(term in message for term in policy_question_terms)
 
 
 def _resolve_requester(user_id: int) -> tuple[str, int | None]:

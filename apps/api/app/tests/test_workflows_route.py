@@ -1,4 +1,5 @@
 from fastapi.testclient import TestClient
+import pytest
 
 from app.core.database import reset_database
 from app.main import app
@@ -28,7 +29,14 @@ def test_workflows_analyze_route_returns_procurement_analysis():
     assert body["approval_chain"][-1]["role"] == "general_manager"
 
 
-def test_workflows_analyze_route_rejects_policy_question_without_action():
+@pytest.mark.parametrize(
+    "message",
+    [
+        "预算制度是什么？",
+        "采购制度是什么？",
+    ],
+)
+def test_workflows_analyze_route_rejects_policy_question_without_action(message):
     client = TestClient(app)
 
     response = client.post(
@@ -36,7 +44,7 @@ def test_workflows_analyze_route_rejects_policy_question_without_action():
         json={
             "session_id": "policy-route-1",
             "user_id": 1,
-            "message": "预算制度是什么？",
+            "message": message,
         },
     )
 
