@@ -1,3 +1,4 @@
+import re
 from dataclasses import dataclass
 
 from llama_index.core import Document, Settings, VectorStoreIndex
@@ -30,6 +31,9 @@ POLICY_TERM_WEIGHTS = {
     "提交": 4,
     "提醒": 4,
 }
+
+HIGH_AMOUNT_PROCUREMENT_THRESHOLD = 50_000
+HIGH_AMOUNT_PROCUREMENT_BONUS = 120
 
 
 @dataclass(frozen=True)
@@ -106,11 +110,42 @@ class LlamaPolicyIndex:
 
 
 def _lexical_score(question: str, content: str) -> int:
+    normalized_question = question.casefold()
+    normalized_content = content.casefold()
     score = sum(
-        weight for term, weight in POLICY_TERM_WEIGHTS.items() if term in question and term in content
+        weight
+        for term, weight in POLICY_TERM_WEIGHTS.items()
+        if term.casefold() in normalized_question and term.casefold() in normalized_content
     )
+    score += _high_amount_procurement_bonus(question, content)
     score += sum(1 for char in set(question) if _is_cjk(char) and char in content)
     return score
+
+
+def _high_amount_procurement_bonus(question: str, content: str) -> int:
+    if not any(amount > HIGH_AMOUNT_PROCUREMENT_THRESHOLD for amount in _amounts_in_yuan(question)):
+        return 0
+
+    if "采购" not in content or "审批" not in content:
+        return 0
+
+    high_amount_markers = ("超过50000元", "超过5万元", "总经理")
+    if any(marker in content for marker in high_amount_markers):
+        return HIGH_AMOUNT_PROCUREMENT_BONUS
+
+    return 0
+
+
+def _amounts_in_yuan(question: str) -> list[float]:
+    amounts = [
+        float(match.group("amount")) * 10_000
+        for match in re.finditer(r"(?P<amount>\d+(?:\.\d+)?)\s*万", question)
+    ]
+    amounts.extend(
+        float(match.group().replace(",", ""))
+        for match in re.finditer(r"\d+(?:,\d{3})*(?:\.\d+)?", question)
+    )
+    return amounts
 
 
 def _is_cjk(char: str) -> bool:
