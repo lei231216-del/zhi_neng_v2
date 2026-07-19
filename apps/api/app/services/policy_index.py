@@ -8,6 +8,18 @@ from app.services.rag_service import Citation, RagAnswer
 
 
 POLICY_TERM_WEIGHTS = {
+    "采购": 50,
+    "预算": 36,
+    "金额": 24,
+    "供应商": 22,
+    "报价": 22,
+    "MacBook": 28,
+    "电脑": 28,
+    "笔记本": 28,
+    "IT": 28,
+    "设备": 20,
+    "总经理": 18,
+    "财务": 18,
     "病假": 40,
     "年假": 40,
     "远程办公": 40,
