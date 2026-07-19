@@ -67,13 +67,13 @@ Show:
 - The action card changes to `已执行` and shows the deterministic approval execution result.
 - The action card shows an `action_executed` audit event.
 - The trace panel shows `read_user_message`, `retrieve_policy`, and `propose_actions`.
-- The audit panel records an `agent_trace` event.
+- The audit panel records an `agent_trace` event backed by SQLModel persistence.
 
 What to say:
 
 ```text
 Agent 的输出不是一段文本，而是结构化动作。真正会改业务状态的操作必须先确认。
-确认之后才会进入后端的审批或待办服务，并留下独立的审计事件。
+确认之后才会进入后端的审批或待办服务，并留下独立的持久化审计事件。
 ```
 
 ## Scenario 3: Safety Rejection
@@ -118,12 +118,13 @@ Show:
 - The Agent returns an answer from the newly ingested document.
 - The citation source is `加班调休制度.md`.
 - No proposed action appears, because this is still policy consultation.
+- The document metadata is persisted in the local SQLModel database.
 
 What to say:
 
 ```text
 这个阶段我把知识库从写死的员工手册升级成了可 ingestion 的索引流程。上传制度后会重建
-LlamaIndex 本地索引，查询时返回新文档的 citation。
+LlamaIndex 本地索引，文档元数据会落库，查询时返回新文档的 citation。
 ```
 
 ## Evaluation
@@ -157,5 +158,6 @@ What to say:
 - The architecture separates RAG, Agent orchestration, business actions, human confirmation, and audit.
 - The knowledge layer supports ingestion and uses LlamaIndex with deterministic local retrieval for testability.
 - Confirmed actions execute through backend approval/todo service contracts, not only frontend state.
-- The next production milestone is pgvector persistence and real embeddings while preserving the
-  same citations, UI, lifecycle, and eval contracts.
+- SQLModel persists Agent actions, audit events, and knowledge document metadata.
+- The next production milestone is pgvector retrieval persistence and real embeddings while preserving
+  the same citations, UI, lifecycle, and eval contracts.

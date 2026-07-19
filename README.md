@@ -16,6 +16,7 @@ confirmation, and evaluation.
 - Manager reminder todo proposal
 - Safety rule for self-approval requests
 - Backend action confirmation, rejection, and deterministic execution lifecycle
+- SQLModel persistence for actions, audit events, and knowledge document metadata
 - Human confirmation UI for side-effect actions with execution results
 - Agent trace and audit event output
 - Evaluation harness for policy, workflow, safety, action lifecycle, and ingestion cases
@@ -24,7 +25,7 @@ confirmation, and evaluation.
 
 - Backend: FastAPI, SQLModel, Pydantic, pytest, ruff
 - Agent and knowledge layer: LlamaIndex Core, deterministic local retrieval, citation DTOs
-- Data infrastructure: PostgreSQL + pgvector, Redis, Docker Compose
+- Data infrastructure: SQLite by default, PostgreSQL + pgvector and Redis via Docker Compose
 - Frontend: Next.js, React, TypeScript, Zod, lucide-react
 - Evaluation: JSONL cases plus a repeatable Python runner
 
@@ -57,6 +58,9 @@ python -m venv .venv
 python -m pip install -e ".[dev,rag]"
 uvicorn app.main:app --reload --host 127.0.0.1 --port 8001
 ```
+
+The default local database is `apps/api/office_agent.db`. To run against PostgreSQL instead, start
+`infra/docker-compose.yml` and set `DATABASE_URL`.
 
 Start the frontend:
 
@@ -126,8 +130,9 @@ Expected behavior: index the document from the right-side knowledge manager, the
 
 ## Current Status
 
-The current implementation is a local, deterministic interview demo with a real knowledge
-ingestion loop: LlamaIndex builds an in-memory policy index over seed and uploaded policy chunks,
-the Agent proposes confirmable business actions, and confirmed actions execute through backend
-approval/todo service contracts with audit output. PostgreSQL, pgvector, and Redis remain ready
-as infrastructure boundaries for a production persistence upgrade.
+The current implementation is a local, deterministic interview demo with production-shaped
+persistence boundaries: SQLModel persists Agent actions, audit events, and knowledge document
+metadata in SQLite by default; LlamaIndex rebuilds an in-memory policy index from persisted seed
+and uploaded policy text; confirmed actions execute through backend approval/todo service
+contracts with audit output. PostgreSQL, pgvector, and Redis remain ready as infrastructure
+boundaries for the next retrieval persistence upgrade.

@@ -12,7 +12,8 @@ User message
   -> Human decision in the frontend
   -> Backend action confirmation or rejection
   -> Todo / Approval execution path
-  -> Trace, audit, and evaluation
+  -> SQLModel action/audit persistence
+  -> Trace inspection and evaluation
 ```
 
 ## Backend Boundary
@@ -31,7 +32,8 @@ FastAPI owns the product-facing API surface:
 
 The backend keeps business services deterministic and testable. The Agent layer does not directly
 mutate business state inside `/agent/message`; it registers proposed actions that require a
-separate confirmation call.
+separate confirmation call. Action records, audit events, and knowledge document metadata are
+persisted through SQLModel repositories.
 
 ## Agent Flow
 
@@ -54,20 +56,22 @@ The RAG service exposes a stable citation contract:
 question -> answer + citations[]
 ```
 
-Under the hood, `KnowledgeBaseService` owns seed documents, ingested text documents, chunk
-metadata, and LlamaIndex rebuilds. The local implementation builds a LlamaIndex `VectorStoreIndex`
-from employee handbook chunks plus uploaded policy chunks. It uses deterministic local embedding
-and LLM stubs so tests and demos do not depend on external model calls. A light lexical rerank
-keeps Chinese policy-section selection stable for interview demos while preserving the LlamaIndex
-retrieval boundary.
+Under the hood, `KnowledgeBaseService` owns seed documents, ingested text documents, persisted
+document metadata, and LlamaIndex rebuilds. The local implementation builds a LlamaIndex
+`VectorStoreIndex` from employee handbook chunks plus uploaded policy chunks stored in SQLModel.
+It uses deterministic local embedding and LLM stubs so tests and demos do not depend on external
+model calls. A light lexical rerank keeps Chinese policy-section selection stable for interview
+demos while preserving the LlamaIndex retrieval boundary.
 
-The production upgrade path is to replace the local in-memory index with pgvector persistence and
-real embedding models while keeping the API shape, citation DTOs, tests, frontend rendering, and
-eval checks.
+The current default database is SQLite for local reliability. PostgreSQL is available through
+`DATABASE_URL`. The next production upgrade path is to replace the local in-memory LlamaIndex
+retrieval index with pgvector persistence and real embedding models while keeping the API shape,
+citation DTOs, tests, frontend rendering, and eval checks.
 
 ## Action Lifecycle
 
-Actions are stored in a demo in-memory action store with four fields that matter for safety:
+Actions are persisted through the SQLModel action repository with four fields that matter for
+safety:
 
 - `action_id`: stable id generated when the Agent proposes the action
 - `status`: `proposed`, `executed`, or `rejected`
@@ -76,6 +80,12 @@ Actions are stored in a demo in-memory action store with four fields that matter
 
 This models a production pattern: the Agent proposes structured intent, but a separate explicit
 human decision is required before side effects happen.
+
+## Audit Persistence
+
+`build_audit_event` persists events by default. The audit route returns stored events for a session,
+with a demo fallback only when no events exist. This makes `agent_trace`, `action_executed`, and
+`action_rejected` inspectable after the original Agent response.
 
 ## Frontend Boundary
 
@@ -95,7 +105,7 @@ backend. This keeps browser calls simple and avoids CORS friction during local d
 
 ## Evaluation
 
-The evaluation harness checks three early system promises:
+The evaluation harness checks five system promises:
 
 - Policy questions return citations and no actions.
 - Workflow requests return citations and the expected action types.
