@@ -84,6 +84,7 @@ def test_low_amount_non_it_purchase_only_requires_department_manager():
             [
                 ApprovalRole.DEPARTMENT_MANAGER,
                 ApprovalRole.FINANCE_REVIEWER,
+                ApprovalRole.PROCUREMENT_REVIEWER,
                 ApprovalRole.GENERAL_MANAGER,
             ],
         ),

@@ -34,6 +34,7 @@ def plan_procurement_approval_chain(
                 roles.add(ApprovalRole.FINANCE_REVIEWER)
             if _indicates_general_manager_review(result):
                 roles.add(ApprovalRole.FINANCE_REVIEWER)
+                roles.add(ApprovalRole.PROCUREMENT_REVIEWER)
                 roles.add(ApprovalRole.GENERAL_MANAGER)
 
         if (
