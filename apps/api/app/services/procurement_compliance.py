@@ -25,17 +25,22 @@ def plan_procurement_approval_chain(
     draft: ProcurementRequestDraft,
     compliance_results: list[ComplianceCheckResult],
 ) -> list[ApprovalStep]:
-    _ = compliance_results
-    roles = [ApprovalRole.DEPARTMENT_MANAGER]
+    _ = draft
+    roles = {ApprovalRole.DEPARTMENT_MANAGER}
 
-    if draft.estimated_amount is not None and draft.estimated_amount >= 10000:
-        roles.append(ApprovalRole.FINANCE_REVIEWER)
+    for result in compliance_results:
+        if result.rule_id == "procurement.amount_threshold":
+            if _indicates_finance_review(result):
+                roles.add(ApprovalRole.FINANCE_REVIEWER)
+            if _indicates_general_manager_review(result):
+                roles.add(ApprovalRole.FINANCE_REVIEWER)
+                roles.add(ApprovalRole.GENERAL_MANAGER)
 
-    if _is_it_equipment(draft.item_name):
-        roles.append(ApprovalRole.PROCUREMENT_REVIEWER)
-
-    if draft.estimated_amount is not None and draft.estimated_amount > 50000:
-        roles.append(ApprovalRole.GENERAL_MANAGER)
+        if (
+            result.rule_id == "procurement.it_equipment_review"
+            and result.severity == ComplianceSeverity.WARNING
+        ):
+            roles.add(ApprovalRole.PROCUREMENT_REVIEWER)
 
     reasons = {
         ApprovalRole.DEPARTMENT_MANAGER: "Business necessity and department budget",
@@ -43,8 +48,17 @@ def plan_procurement_approval_chain(
         ApprovalRole.PROCUREMENT_REVIEWER: "IT equipment purchase requires procurement review",
         ApprovalRole.GENERAL_MANAGER: "Amount exceeds 50000",
     }
-    unique_roles = list(dict.fromkeys(roles))
-    return [ApprovalStep(role=role, reason=reasons[role]) for role in unique_roles]
+    role_order = [
+        ApprovalRole.DEPARTMENT_MANAGER,
+        ApprovalRole.FINANCE_REVIEWER,
+        ApprovalRole.PROCUREMENT_REVIEWER,
+        ApprovalRole.GENERAL_MANAGER,
+    ]
+    return [
+        ApprovalStep(role=role, reason=reasons[role])
+        for role in role_order
+        if role in roles
+    ]
 
 
 def _amount_threshold_rule(draft: ProcurementRequestDraft) -> ComplianceCheckResult:
@@ -110,7 +124,15 @@ def _it_equipment_review_rule(draft: ProcurementRequestDraft) -> ComplianceCheck
 
 
 def _missing_materials_rule(draft: ProcurementRequestDraft) -> ComplianceCheckResult:
-    material_fields = [field for field in ["vendor", "quote"] if field in draft.missing_fields]
+    material_fields = []
+    if not draft.vendor:
+        material_fields.append("vendor")
+    if not draft.quote:
+        material_fields.append("quote")
+    for field in ["vendor", "quote"]:
+        if field in draft.missing_fields and field not in material_fields:
+            material_fields.append(field)
+
     if material_fields:
         return ComplianceCheckResult(
             rule_id="procurement.missing_materials",
@@ -145,4 +167,29 @@ def _self_approval_rule() -> ComplianceCheckResult:
 def _is_it_equipment(item_name: str | None) -> bool:
     if item_name is None:
         return False
-    return any(term in item_name for term in IT_EQUIPMENT_TERMS)
+    normalized_item_name = item_name.lower()
+    return any(term.lower() in normalized_item_name for term in IT_EQUIPMENT_TERMS)
+
+
+def _indicates_finance_review(result: ComplianceCheckResult) -> bool:
+    if result.severity != ComplianceSeverity.WARNING:
+        return False
+    text = _result_text(result)
+    return "财务" in text or "10000" in text
+
+
+def _indicates_general_manager_review(result: ComplianceCheckResult) -> bool:
+    if result.severity != ComplianceSeverity.WARNING:
+        return False
+    text = _result_text(result)
+    return "总经理" in text or "超过 50000" in text or ">50000" in text
+
+
+def _result_text(result: ComplianceCheckResult) -> str:
+    return " ".join(
+        [
+            result.message,
+            result.suggested_next_step,
+            *result.evidence,
+        ]
+    )
