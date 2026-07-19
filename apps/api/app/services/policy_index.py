@@ -34,6 +34,7 @@ POLICY_TERM_WEIGHTS = {
 
 HIGH_AMOUNT_PROCUREMENT_THRESHOLD = 50_000
 HIGH_AMOUNT_PROCUREMENT_BONUS = 120
+PROCUREMENT_INTENT_TERMS = ("采购", "购买", "供应商", "报价", "MacBook", "电脑", "笔记本", "IT", "设备")
 
 
 @dataclass(frozen=True)
@@ -123,6 +124,9 @@ def _lexical_score(question: str, content: str) -> int:
 
 
 def _high_amount_procurement_bonus(question: str, content: str) -> int:
+    if not _has_procurement_intent(question):
+        return 0
+
     if not any(amount > HIGH_AMOUNT_PROCUREMENT_THRESHOLD for amount in _amounts_in_yuan(question)):
         return 0
 
@@ -134,6 +138,11 @@ def _high_amount_procurement_bonus(question: str, content: str) -> int:
         return HIGH_AMOUNT_PROCUREMENT_BONUS
 
     return 0
+
+
+def _has_procurement_intent(question: str) -> bool:
+    normalized_question = question.casefold()
+    return any(term.casefold() in normalized_question for term in PROCUREMENT_INTENT_TERMS)
 
 
 def _amounts_in_yuan(question: str) -> list[float]:

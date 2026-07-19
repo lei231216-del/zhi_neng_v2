@@ -1,4 +1,4 @@
-from app.services.policy_index import LlamaPolicyIndex
+from app.services.policy_index import LlamaPolicyIndex, PolicyDocument
 
 
 def test_policy_index_retrieves_cited_chunk():
@@ -31,3 +31,24 @@ def test_policy_index_prefers_matching_policy_section():
     assert answer.citations
     assert answer.citations[0].chunk_id == "员工手册.pdf:chunk-2"
     assert "年假" in answer.citations[0].quote
+
+
+def test_high_amount_procurement_bonus_does_not_override_non_procurement_query():
+    index = LlamaPolicyIndex()
+    index.build_from_documents(
+        [
+            PolicyDocument(
+                document_name="采购制度.pdf",
+                text="采购金额超过50000元时，需要部门负责人、财务、采购和总经理审批。",
+            ),
+            PolicyDocument(
+                document_name="报销制度.md",
+                text="报销金额超过50000元时，需要财务审批并提交发票。",
+            ),
+        ]
+    )
+
+    answer = index.query("报销 6 万需要哪些审批？")
+
+    assert answer.citations
+    assert answer.citations[0].document_name == "报销制度.md"
