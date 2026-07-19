@@ -37,7 +37,7 @@ def build_procurement_request_result(payload: dict[str, object]) -> dict[str, ob
     if not isinstance(draft, dict):
         raise ValueError("Procurement action payload must include draft")
 
-    if not _has_non_empty_value(draft.get("vendor")) or not _has_non_empty_value(
+    if not _has_non_empty_string(draft.get("vendor")) or not _has_non_empty_string(
         draft.get("quote")
     ):
         raise ValueError("Procurement request requires vendor and quote before confirmation")
@@ -45,7 +45,7 @@ def build_procurement_request_result(payload: dict[str, object]) -> dict[str, ob
     return {
         "request_type": "procurement",
         "status": "submitted_for_approval",
-        "request_id": _build_request_id(draft),
+        "request_id": _build_request_id(draft, payload.get("action_id")),
         "item_name": draft.get("item_name"),
         "estimated_amount": draft.get("estimated_amount"),
         "requester_user_id": payload.get("requester_user_id"),
@@ -55,14 +55,19 @@ def build_procurement_request_result(payload: dict[str, object]) -> dict[str, ob
     }
 
 
-def _has_non_empty_value(value: object) -> bool:
-    if value is None:
+def _has_non_empty_string(value: object) -> bool:
+    if not isinstance(value, str):
         return False
-    return bool(str(value).strip())
+    return bool(value.strip())
 
 
-def _build_request_id(draft: dict[str, object]) -> str:
+def _build_request_id(draft: dict[str, object], action_id: object) -> str:
     item_name = str(draft.get("item_name") or "request").strip().lower()
     normalized_item = re.sub(r"[^a-z0-9]+", "-", item_name).strip("-") or "request"
     amount = draft.get("estimated_amount") or 0
-    return f"proc-{normalized_item}-{amount}"
+    action_suffix = _normalize_request_part(action_id) or "request"
+    return f"proc-{normalized_item}-{amount}-{action_suffix}"
+
+
+def _normalize_request_part(value: object) -> str:
+    return re.sub(r"[^a-z0-9]+", "-", str(value).strip().lower()).strip("-")

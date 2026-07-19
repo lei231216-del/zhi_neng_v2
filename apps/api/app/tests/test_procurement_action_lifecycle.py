@@ -1,6 +1,8 @@
 import pytest
+from sqlmodel import Session, select
 
-from app.core.database import reset_database
+from app.core.database import engine, reset_database
+from app.domain.agent import AgentAction
 from app.domain.procurement import (
     ApprovalRole,
     ApprovalStep,
@@ -15,6 +17,27 @@ from app.services.procurement_service import build_create_procurement_action
 
 def setup_function() -> None:
     reset_database()
+
+
+def _ready_draft(
+    *,
+    item_name: str = "MacBook Pro",
+    estimated_amount: int = 8999,
+    vendor: str | None = "Apple Store",
+    quote: str | None = "Q-2026-001",
+    missing_fields: list[str] | None = None,
+) -> ProcurementRequestDraft:
+    return ProcurementRequestDraft(
+        item_name=item_name,
+        quantity=1,
+        estimated_amount=estimated_amount,
+        department="Engineering",
+        business_purpose="Developer workstation replacement",
+        vendor=vendor,
+        quote=quote,
+        requested_by="Alice Zhang",
+        missing_fields=missing_fields or [],
+    )
 
 
 def _build_action(draft: ProcurementRequestDraft) -> list[dict[str, object]]:
@@ -48,18 +71,36 @@ def _build_action(draft: ProcurementRequestDraft) -> list[dict[str, object]]:
     )
 
 
+def _replace_persisted_draft_field(
+    action_id: str,
+    field_name: str,
+    value: object,
+) -> None:
+    with Session(engine) as session:
+        action = session.exec(
+            select(AgentAction).where(AgentAction.action_id == action_id)
+        ).one()
+        payload = dict(action.payload)
+        draft = dict(payload["draft"])
+        draft[field_name] = value
+        payload["draft"] = draft
+        action.payload = payload
+        session.add(action)
+        session.commit()
+
+
+def _assert_confirmation_is_blocked(action_id: str) -> None:
+    with pytest.raises(ValueError, match="vendor and quote"):
+        confirm_action(action_id)
+
+    stored_action = get_action_by_action_id(action_id)
+    assert stored_action is not None
+    assert stored_action.status == "proposed"
+    assert stored_action.execution_result is None
+
+
 def test_ready_procurement_action_executes_to_submitted_for_approval() -> None:
-    draft = ProcurementRequestDraft(
-        item_name="MacBook Pro",
-        quantity=1,
-        estimated_amount=8999,
-        department="Engineering",
-        business_purpose="Developer workstation replacement",
-        vendor="Apple Store",
-        quote="Q-2026-001",
-        requested_by="Alice Zhang",
-        missing_fields=[],
-    )
+    draft = _ready_draft()
     actions = _build_action(draft)
 
     result = confirm_action(actions[0]["action_id"])
@@ -75,47 +116,96 @@ def test_ready_procurement_action_executes_to_submitted_for_approval() -> None:
     assert execution_result["requested_by"] == "Alice Zhang"
 
 
-def test_procurement_action_with_missing_vendor_or_quote_is_blocked_on_confirmation() -> None:
-    draft = ProcurementRequestDraft(
-        item_name="Office Chairs",
-        quantity=4,
-        estimated_amount=3200,
-        department="Operations",
-        business_purpose="Replace broken chairs",
-        vendor=None,
-        quote=None,
-        requested_by="Alice Zhang",
-        missing_fields=["vendor", "quote"],
+def test_procurement_request_id_is_unique_per_action() -> None:
+    first_actions = _build_action(
+        _ready_draft(
+            item_name="笔记本电脑",
+            estimated_amount=60000,
+            vendor="Apple Store",
+            quote="Q-2026-001",
+        )
     )
-    actions = _build_action(draft)
-
-    with pytest.raises(ValueError, match="vendor and quote"):
-        confirm_action(actions[0]["action_id"])
-
-    stored_action = get_action_by_action_id(actions[0]["action_id"])
-    assert stored_action is not None
-    assert stored_action.status == "proposed"
-    assert stored_action.execution_result is None
-
-
-def test_procurement_action_blocks_when_actual_vendor_or_quote_is_blank_even_if_missing_fields_are_stale() -> None:
-    draft = ProcurementRequestDraft(
-        item_name="Office Chairs",
-        quantity=4,
-        estimated_amount=3200,
-        department="Operations",
-        business_purpose="Replace broken chairs",
-        vendor="",
-        quote="  ",
-        requested_by="Alice Zhang",
-        missing_fields=[],
+    second_actions = _build_action(
+        _ready_draft(
+            item_name="办公椅",
+            estimated_amount=60000,
+            vendor="办公家具供应商",
+            quote="Q-2026-002",
+        )
     )
-    actions = _build_action(draft)
 
-    with pytest.raises(ValueError, match="vendor and quote"):
-        confirm_action(actions[0]["action_id"])
+    first_result = confirm_action(first_actions[0]["action_id"])
+    second_result = confirm_action(second_actions[0]["action_id"])
 
-    stored_action = get_action_by_action_id(actions[0]["action_id"])
-    assert stored_action is not None
-    assert stored_action.status == "proposed"
-    assert stored_action.execution_result is None
+    assert first_result["execution_result"]["request_id"] != (
+        second_result["execution_result"]["request_id"]
+    )
+
+
+@pytest.mark.parametrize(
+    ("vendor", "quote", "missing_fields"),
+    [
+        (None, "Q-2026-001", ["vendor"]),
+        ("Apple Store", None, ["quote"]),
+        (None, None, ["vendor", "quote"]),
+    ],
+)
+def test_procurement_action_with_missing_vendor_or_quote_is_blocked_on_confirmation(
+    vendor: str | None,
+    quote: str | None,
+    missing_fields: list[str],
+) -> None:
+    actions = _build_action(
+        _ready_draft(
+            item_name="Office Chairs",
+            estimated_amount=3200,
+            vendor=vendor,
+            quote=quote,
+            missing_fields=missing_fields,
+        )
+    )
+
+    _assert_confirmation_is_blocked(actions[0]["action_id"])
+
+
+@pytest.mark.parametrize(
+    ("vendor", "quote"),
+    [
+        ("", "Q-2026-001"),
+        ("Apple Store", "  "),
+        ("", "  "),
+    ],
+)
+def test_procurement_action_blocks_when_actual_vendor_or_quote_is_blank_even_if_missing_fields_are_stale(
+    vendor: str,
+    quote: str,
+) -> None:
+    actions = _build_action(
+        _ready_draft(
+            item_name="Office Chairs",
+            estimated_amount=3200,
+            vendor=vendor,
+            quote=quote,
+            missing_fields=[],
+        )
+    )
+
+    _assert_confirmation_is_blocked(actions[0]["action_id"])
+
+
+@pytest.mark.parametrize(
+    ("field_name", "malformed_value"),
+    [
+        ("vendor", []),
+        ("quote", 0),
+    ],
+)
+def test_procurement_action_blocks_malformed_vendor_or_quote_values(
+    field_name: str,
+    malformed_value: object,
+) -> None:
+    actions = _build_action(_ready_draft())
+    action_id = actions[0]["action_id"]
+    _replace_persisted_draft_field(action_id, field_name, malformed_value)
+
+    _assert_confirmation_is_blocked(action_id)

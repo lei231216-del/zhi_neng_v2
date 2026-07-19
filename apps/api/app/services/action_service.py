@@ -165,6 +165,6 @@ def _execute_action(action: dict[str, object]) -> dict[str, object]:
         )
 
     if action["action_type"] == "create_procurement_request":
-        return build_procurement_request_result(payload)
+        return build_procurement_request_result({**payload, "action_id": action["action_id"]})
 
     raise ValueError(f"Unsupported action type: {action['action_type']}")
