@@ -1,12 +1,16 @@
-from copy import deepcopy
 from itertools import count
 
+from app.domain.agent import AgentAction, AgentActionStatus
+from app.repositories.actions import (
+    create_proposed_action,
+    get_action_by_action_id,
+    update_action_status,
+)
 from app.services.approval_service import build_leave_approval_result
 from app.services.audit_service import build_audit_event
 from app.services.todo_service import build_create_todo_result
 
 
-_ACTION_STORE: dict[str, dict[str, object]] = {}
 _ACTION_SEQUENCE = count(1)
 
 
@@ -53,8 +57,8 @@ def register_proposed_actions(
             "execution_result": None,
             "audit_event": None,
         }
-        _ACTION_STORE[action_id] = deepcopy(proposed_action)
-        registered_actions.append(deepcopy(proposed_action))
+        create_proposed_action(proposed_action)
+        registered_actions.append(dict(proposed_action))
 
     return registered_actions
 
@@ -62,57 +66,78 @@ def register_proposed_actions(
 def confirm_action(action_id: str) -> dict[str, object]:
     action = _get_action_or_raise(action_id)
 
-    if action["status"] == "executed":
-        return deepcopy(action)
-    if action["status"] == "rejected":
+    if action.status == AgentActionStatus.EXECUTED:
+        return _action_to_response(action)
+    if action.status == AgentActionStatus.REJECTED:
         raise ValueError("Rejected action cannot be confirmed")
 
-    execution_result = _execute_action(action)
-    action["status"] = "executed"
-    action["execution_result"] = execution_result
-    action["audit_event"] = build_audit_event(
-        session_id=str(action["session_id"]),
+    execution_result = _execute_action(_action_to_response(action))
+    persisted_action = update_action_status(
+        action_id=action_id,
+        status=AgentActionStatus.EXECUTED,
+        execution_result=execution_result,
+    )
+    audit_event = build_audit_event(
+        session_id=action.session_id,
         event_type="action_executed",
         payload={
             "action_id": action_id,
-            "action_type": action["action_type"],
+            "action_type": action.action_type,
             "status": "executed",
         },
     )
-    _ACTION_STORE[action_id] = deepcopy(action)
 
-    return deepcopy(action)
+    return _action_to_response(persisted_action, audit_event=audit_event)
 
 
 def reject_action(action_id: str) -> dict[str, object]:
     action = _get_action_or_raise(action_id)
 
-    if action["status"] == "executed":
+    if action.status == AgentActionStatus.EXECUTED:
         raise ValueError("Executed action cannot be rejected")
-    if action["status"] == "rejected":
-        return deepcopy(action)
+    if action.status == AgentActionStatus.REJECTED:
+        return _action_to_response(action)
 
-    action["status"] = "rejected"
-    action["execution_result"] = None
-    action["audit_event"] = build_audit_event(
-        session_id=str(action["session_id"]),
+    persisted_action = update_action_status(
+        action_id=action_id,
+        status=AgentActionStatus.REJECTED,
+        execution_result=None,
+    )
+    audit_event = build_audit_event(
+        session_id=action.session_id,
         event_type="action_rejected",
         payload={
             "action_id": action_id,
-            "action_type": action["action_type"],
+            "action_type": action.action_type,
             "status": "rejected",
         },
     )
-    _ACTION_STORE[action_id] = deepcopy(action)
 
-    return deepcopy(action)
+    return _action_to_response(persisted_action, audit_event=audit_event)
 
 
-def _get_action_or_raise(action_id: str) -> dict[str, object]:
-    try:
-        return deepcopy(_ACTION_STORE[action_id])
-    except KeyError:
-        raise KeyError(action_id) from None
+def _get_action_or_raise(action_id: str) -> AgentAction:
+    action = get_action_by_action_id(action_id)
+    if action is None:
+        raise KeyError(action_id)
+    return action
+
+
+def _action_to_response(
+    action: AgentAction,
+    audit_event: dict[str, object] | None = None,
+) -> dict[str, object]:
+    return {
+        "action_id": action.action_id,
+        "session_id": action.session_id,
+        "action_type": action.action_type,
+        "summary": action.summary,
+        "payload": action.payload,
+        "requires_confirmation": action.requires_confirmation,
+        "status": action.status,
+        "execution_result": action.execution_result,
+        "audit_event": audit_event,
+    }
 
 
 def _execute_action(action: dict[str, object]) -> dict[str, object]:

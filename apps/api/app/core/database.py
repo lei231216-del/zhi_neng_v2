@@ -1,5 +1,6 @@
 from collections.abc import Generator
 
+from sqlalchemy import text
 from sqlmodel import Session, SQLModel, create_engine
 
 from app.core.config import settings
@@ -30,7 +31,14 @@ def create_db_and_tables() -> None:
 
 def reset_database() -> None:
     _import_domain_models()
-    SQLModel.metadata.drop_all(engine)
+    if settings.database_url.startswith("sqlite"):
+        with engine.begin() as connection:
+            connection.execute(text("PRAGMA foreign_keys=OFF"))
+            for table in reversed(list(SQLModel.metadata.tables.values())):
+                table.drop(bind=connection, checkfirst=True)
+            connection.execute(text("PRAGMA foreign_keys=ON"))
+    else:
+        SQLModel.metadata.drop_all(engine)
     SQLModel.metadata.create_all(engine)
 
 
