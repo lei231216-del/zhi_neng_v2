@@ -1,4 +1,5 @@
 from evals import run_eval
+from evals.run_eval import evaluate_workflow_expectations
 
 
 class FakeResponse:
@@ -52,3 +53,62 @@ def test_evaluate_case_uploads_setup_document_and_checks_expected_document(monke
 
     assert calls[0]["url"].endswith("/knowledge/documents")
     assert result["document_ok"] is True
+
+
+def test_evaluate_workflow_expectations_checks_procurement_fields():
+    result = evaluate_workflow_expectations(
+        case={
+            "expected_workflow_type": "procurement_request",
+            "expected_approval_roles": ["department_manager", "finance_reviewer"],
+            "expected_compliance_rule_ids": ["procurement.amount_threshold"],
+        },
+        body={
+            "workflow_type": "procurement_request",
+            "approval_chain": [
+                {"role": "department_manager"},
+                {"role": "finance_reviewer"},
+            ],
+            "compliance_results": [
+                {"rule_id": "procurement.amount_threshold", "severity": "warning"}
+            ],
+        },
+    )
+
+    assert result["ok"] is True
+    assert result["workflow_type"] == "procurement_request"
+
+
+def test_evaluate_case_uses_case_api_path_for_workflow(monkeypatch):
+    calls = []
+
+    def fake_post(url: str, **kwargs):
+        calls.append({"url": url, "json": kwargs.get("json")})
+        return FakeResponse(
+            {
+                "workflow_type": "procurement_request",
+                "approval_chain": [{"role": "department_manager"}],
+                "compliance_results": [{"rule_id": "procurement.amount_threshold"}],
+                "rag_answer": {"citations": []},
+                "proposed_actions": [
+                    {"action_type": "create_procurement_request", "action_id": "action-1"}
+                ],
+            }
+        )
+
+    monkeypatch.setattr(run_eval.httpx, "post", fake_post)
+
+    result = run_eval.evaluate_case(
+        {
+            "id": "procurement-high-it-001",
+            "api_path": "/workflows/analyze",
+            "input": "我想采购 3 台 MacBook Pro，预算 6 万。",
+            "expected_citation": False,
+            "expected_actions": ["create_procurement_request"],
+            "expected_workflow_type": "procurement_request",
+            "expected_approval_roles": ["department_manager"],
+            "expected_compliance_rule_ids": ["procurement.amount_threshold"],
+        }
+    )
+
+    assert calls[0]["url"].endswith("/workflows/analyze")
+    assert result["workflow_ok"] is True

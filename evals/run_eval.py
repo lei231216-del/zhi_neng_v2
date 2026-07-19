@@ -18,7 +18,7 @@ def load_cases() -> list[dict]:
 def evaluate_case(case: dict) -> dict:
     setup_case(case)
     response = httpx.post(
-        API_URL,
+        _case_url(case),
         json={"session_id": case["id"], "user_id": 1, "message": case["input"]},
         timeout=30,
         trust_env=False,
@@ -33,6 +33,7 @@ def evaluate_case(case: dict) -> dict:
         bool(citations) and citations[0].get("document_name") == expected_document
     )
     lifecycle_result = evaluate_action_lifecycle(case, body)
+    workflow_result = evaluate_workflow_expectations(case, body)
 
     return {
         "id": case["id"],
@@ -41,6 +42,8 @@ def evaluate_case(case: dict) -> dict:
         "document_ok": document_ok,
         "lifecycle_ok": lifecycle_result["ok"],
         "lifecycle_status": lifecycle_result["status"],
+        "workflow_ok": workflow_result["ok"],
+        "workflow_type": workflow_result["workflow_type"],
         "actual_actions": action_types,
     }
 
@@ -89,6 +92,34 @@ def evaluate_action_lifecycle(case: dict, body: dict) -> dict:
     }
 
 
+def evaluate_workflow_expectations(case: dict, body: dict) -> dict:
+    expected_workflow_type = case.get("expected_workflow_type")
+    if expected_workflow_type is None:
+        return {"ok": True, "workflow_type": None}
+
+    workflow_type_ok = body.get("workflow_type") == expected_workflow_type
+    expected_roles = case.get("expected_approval_roles", [])
+    actual_roles = [step.get("role") for step in body.get("approval_chain", [])]
+    expected_rules = case.get("expected_compliance_rule_ids", [])
+    actual_rules = [result.get("rule_id") for result in body.get("compliance_results", [])]
+
+    return {
+        "ok": (
+            workflow_type_ok
+            and all(role in actual_roles for role in expected_roles)
+            and all(rule_id in actual_rules for rule_id in expected_rules)
+        ),
+        "workflow_type": body.get("workflow_type"),
+    }
+
+
+def _case_url(case: dict) -> str:
+    api_path = case.get("api_path")
+    if api_path:
+        return f"{_derive_api_base_url()}{api_path}"
+    return API_URL
+
+
 def _derive_api_base_url() -> str:
     if os.getenv("OFFICE_AGENT_BASE_URL"):
         return API_BASE_URL
@@ -106,6 +137,7 @@ def main() -> None:
         and result["actions_ok"]
         and result["document_ok"]
         and result["lifecycle_ok"]
+        and result["workflow_ok"]
     )
     print(
         json.dumps(
