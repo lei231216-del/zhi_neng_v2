@@ -79,16 +79,27 @@ def _extract_business_purpose(message: str) -> str | None:
 
 
 def _extract_vendor(message: str) -> str | None:
-    match = re.search(r"供应商[:：]?\s*([\w\u4e00-\u9fffA-Za-z ]+)", message)
+    match = re.search(
+        r"供应商[:：]?\s*(.+?)(?:\s*(?:报价|quote|预算|金额)|[，。,.]|$)",
+        message,
+        re.IGNORECASE,
+    )
     if match:
         return match.group(1).strip("，。,. ")
     return None
 
 
 def _extract_quote(message: str) -> str | None:
-    if "报价" in message or "quote" in message.lower():
-        return "provided"
-    return None
+    match = re.search(r"(?:报价|quote)[:：]?\s*([^，。,.]+)", message, re.IGNORECASE)
+    if not match:
+        return None
+
+    quote = match.group(1).strip()
+    if not quote or quote.startswith(("还没", "没", "未", "暂无", "待")):
+        return None
+    if "没拿到" in quote or "未提供" in quote:
+        return None
+    return quote
 
 
 def _missing_fields(draft: ProcurementRequestDraft) -> list[str]:

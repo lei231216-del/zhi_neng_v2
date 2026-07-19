@@ -31,3 +31,27 @@ def test_marks_core_fields_missing_when_message_is_too_sparse():
     assert "item_name" in draft.missing_fields
     assert "estimated_amount" in draft.missing_fields
     assert "department" in draft.missing_fields
+
+
+def test_extracts_vendor_and_concrete_quote_without_punctuation_delimiter():
+    draft = extract_procurement_request(
+        message="供应商 Apple Store 报价 60000",
+        requested_by="Alice Zhang",
+    )
+
+    assert draft.vendor == "Apple Store"
+    assert draft.quote == "60000"
+    assert "vendor" not in draft.missing_fields
+    assert "quote" not in draft.missing_fields
+
+
+def test_does_not_mark_quote_provided_when_quote_is_not_yet_available():
+    draft = extract_procurement_request(
+        message="供应商 Apple Store，报价还没拿到",
+        requested_by="Alice Zhang",
+    )
+
+    assert draft.vendor == "Apple Store"
+    assert draft.quote is None
+    assert "vendor" not in draft.missing_fields
+    assert "quote" in draft.missing_fields
