@@ -1,8 +1,9 @@
 from dataclasses import dataclass
-from datetime import datetime, timezone
 
 from pydantic import BaseModel
 
+from app.domain.documents import KnowledgeDocument
+from app.repositories.documents import delete_all_documents, list_documents, upsert_document
 from app.services.policy_index import LlamaPolicyIndex, PolicyDocument
 from app.services.rag_service import RagAnswer
 
@@ -37,12 +38,11 @@ class StoredKnowledgeDocument:
 
 class KnowledgeBaseService:
     def __init__(self) -> None:
-        self._documents: dict[str, StoredKnowledgeDocument] = {}
         self._index = LlamaPolicyIndex()
         self.reset_to_seed_documents()
 
     def reset_to_seed_documents(self) -> None:
-        self._documents = {}
+        delete_all_documents()
         for document in SEED_DOCUMENTS:
             self.ingest_text_document(filename=document.document_name, text=document.text)
 
@@ -55,17 +55,17 @@ class KnowledgeBaseService:
             raise ValueError("text is required")
 
         document_id = clean_filename
-        self._documents[document_id] = StoredKnowledgeDocument(
+        stored_document = upsert_document(
             document_id=document_id,
             filename=clean_filename,
             text=clean_text,
-            created_at=datetime.now(timezone.utc).isoformat(),
+            chunk_count=_count_chunks(clean_text),
         )
         self._rebuild_index()
-        return self._summarize(self._documents[document_id])
+        return self._summarize(stored_document)
 
     def list_documents(self) -> list[KnowledgeDocumentSummary]:
-        return [self._summarize(document) for document in self._documents.values()]
+        return [self._summarize(document) for document in list_documents()]
 
     def query(self, question: str) -> RagAnswer:
         return self._index.query(question)
@@ -74,19 +74,24 @@ class KnowledgeBaseService:
         self._index.build_from_documents(
             [
                 PolicyDocument(document_name=document.filename, text=document.text)
-                for document in self._documents.values()
+                for document in list_documents()
             ]
         )
 
-    def _summarize(self, document: StoredKnowledgeDocument) -> KnowledgeDocumentSummary:
-        chunk_count = len([chunk for chunk in document.text.splitlines() if chunk.strip()])
+    def _summarize(self, document: KnowledgeDocument | StoredKnowledgeDocument) -> KnowledgeDocumentSummary:
         return KnowledgeDocumentSummary(
             document_id=document.document_id,
             filename=document.filename,
             status="indexed",
-            chunk_count=chunk_count,
-            created_at=document.created_at,
+            chunk_count=_count_chunks(document.text),
+            created_at=document.created_at.isoformat()
+            if hasattr(document.created_at, "isoformat")
+            else document.created_at,
         )
+
+
+def _count_chunks(text: str) -> int:
+    return len([chunk for chunk in text.splitlines() if chunk.strip()])
 
 
 knowledge_base = KnowledgeBaseService()
