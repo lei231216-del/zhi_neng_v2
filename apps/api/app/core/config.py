@@ -3,7 +3,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 class Settings(BaseSettings):
     app_name: str = "enterprise-office-agent-api"
-    database_url: str = "postgresql+psycopg://office_agent:office_agent@localhost:15432/office_agent"
+    database_url: str = "sqlite:///./office_agent.db"
     redis_url: str = "redis://localhost:16380/0"
     jwt_secret: str = "change-this-local-secret"
     llm_api_key: str = ""

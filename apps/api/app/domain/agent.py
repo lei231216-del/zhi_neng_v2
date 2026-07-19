@@ -1,8 +1,7 @@
 from datetime import datetime, timezone
 from enum import StrEnum
 
-from sqlalchemy import Column
-from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy import JSON, Column
 from sqlmodel import Field, SQLModel
 
 
@@ -21,10 +20,13 @@ class AgentActionStatus(StrEnum):
 
 class AgentAction(SQLModel, table=True):
     id: int | None = Field(default=None, primary_key=True)
+    action_id: str = Field(default="", index=True, unique=True)
     session_id: str = Field(index=True)
     action_type: AgentActionType
     summary: str
-    payload: dict = Field(sa_column=Column(JSONB))
+    payload: dict = Field(sa_column=Column(JSON))
+    requires_confirmation: bool = True
     status: AgentActionStatus = AgentActionStatus.PROPOSED
+    execution_result: dict | None = Field(default=None, sa_column=Column(JSON))
     created_by: int | None = Field(default=None, foreign_key="user.id")
     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))

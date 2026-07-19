@@ -5,13 +5,36 @@ from sqlmodel import Session, SQLModel, create_engine
 from app.core.config import settings
 
 
-engine = create_engine(settings.database_url, echo=False, pool_pre_ping=True)
+def _connect_args(database_url: str) -> dict[str, object]:
+    if database_url.startswith("sqlite"):
+        return {"check_same_thread": False}
+    return {}
+
+
+engine = create_engine(
+    settings.database_url,
+    echo=False,
+    pool_pre_ping=not settings.database_url.startswith("sqlite"),
+    connect_args=_connect_args(settings.database_url),
+)
+
+
+def _import_domain_models() -> None:
+    from app.domain import agent, approvals, audit, documents, organization, todos, users  # noqa: F401
 
 
 def create_db_and_tables() -> None:
+    _import_domain_models()
+    SQLModel.metadata.create_all(engine)
+
+
+def reset_database() -> None:
+    _import_domain_models()
+    SQLModel.metadata.drop_all(engine)
     SQLModel.metadata.create_all(engine)
 
 
 def get_session() -> Generator[Session, None, None]:
+    create_db_and_tables()
     with Session(engine) as session:
         yield session
