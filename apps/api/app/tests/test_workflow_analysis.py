@@ -4,6 +4,7 @@ from sqlmodel import Session, select
 from app.core.database import reset_database
 from app.core.database import engine
 from app.domain.agent import AgentAction
+from app.domain.audit import AuditEvent
 from app.domain.procurement import ApprovalRole, WorkflowType
 from app.repositories.actions import get_action_by_action_id
 from app.services.workflow_service import WorkflowAnalysisService
@@ -70,6 +71,29 @@ def test_procurement_policy_question_is_rejected_without_registering_action():
         actions = session.exec(select(AgentAction)).all()
 
     assert actions == []
+
+
+@pytest.mark.parametrize(
+    "message",
+    [
+        "我想了解采购制度是什么？",
+        "我想咨询采购制度是什么？",
+    ],
+)
+def test_procurement_consultation_question_is_rejected_without_side_effects(message):
+    with pytest.raises(ValueError):
+        WorkflowAnalysisService().analyze(
+            session_id="procurement-consultation-question-1",
+            user_id=1,
+            message=message,
+        )
+
+    with Session(engine) as session:
+        actions = session.exec(select(AgentAction)).all()
+        audit_events = session.exec(select(AuditEvent)).all()
+
+    assert actions == []
+    assert audit_events == []
 
 
 def test_analyze_procurement_request_persists_requester_identity():

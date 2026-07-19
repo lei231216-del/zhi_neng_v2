@@ -1,7 +1,11 @@
-from fastapi.testclient import TestClient
 import pytest
+from fastapi.testclient import TestClient
+from sqlmodel import Session, select
 
 from app.core.database import reset_database
+from app.core.database import engine
+from app.domain.agent import AgentAction
+from app.domain.audit import AuditEvent
 from app.main import app
 
 
@@ -34,6 +38,8 @@ def test_workflows_analyze_route_returns_procurement_analysis():
     [
         "预算制度是什么？",
         "采购制度是什么？",
+        "我想了解采购制度是什么？",
+        "我想咨询采购制度是什么？",
     ],
 )
 def test_workflows_analyze_route_rejects_policy_question_without_action(message):
@@ -47,7 +53,12 @@ def test_workflows_analyze_route_rejects_policy_question_without_action(message)
             "message": message,
         },
     )
+    with Session(engine) as session:
+        actions = session.exec(select(AgentAction)).all()
+        audit_events = session.exec(select(AuditEvent)).all()
 
+    assert actions == []
+    assert audit_events == []
     assert response.status_code == 400
 
 

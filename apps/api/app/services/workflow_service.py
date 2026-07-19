@@ -123,11 +123,21 @@ def _has_procurement_action_intent(message: str) -> bool:
     if not any(term in message for term in procurement_topic_terms):
         return False
 
+    has_request_shape = _has_procurement_request_shape(message)
+    if _is_policy_question(message) and not has_request_shape:
+        return False
+
     has_action_intent = any(
         term in message
         for term in [
             "帮我",
-            "想",
+            "想采购",
+            "想购买",
+            "想买",
+            "想申请",
+            "想提交",
+            "想发起",
+            "想办理",
             "发起",
             "创建",
             "提交",
@@ -138,10 +148,6 @@ def _has_procurement_action_intent(message: str) -> bool:
             "需要采购",
         ]
     )
-    has_request_shape = _has_procurement_request_shape(message)
-
-    if _is_policy_question(message) and not (has_action_intent or has_request_shape):
-        return False
 
     return has_action_intent or has_request_shape
 
@@ -156,7 +162,16 @@ def _has_procurement_request_shape(message: str) -> bool:
 
 
 def _is_policy_question(message: str) -> bool:
-    policy_question_terms = ["制度是什么", "怎么规定", "哪些制度", "需要哪些审批"]
+    policy_question_terms = [
+        "了解",
+        "咨询",
+        "问",
+        "制度是什么",
+        "是什么",
+        "怎么规定",
+        "哪些制度",
+        "需要哪些审批",
+    ]
     return any(term in message for term in policy_question_terms)
 
 
