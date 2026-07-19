@@ -8,6 +8,7 @@ from app.repositories.actions import (
 )
 from app.services.approval_service import build_leave_approval_result
 from app.services.audit_service import build_audit_event
+from app.services.procurement_service import build_procurement_request_result
 from app.services.todo_service import build_create_todo_result
 
 
@@ -162,5 +163,8 @@ def _execute_action(action: dict[str, object]) -> dict[str, object]:
             description=str(payload["description"]),
             assignee_name=str(payload["assignee_name"]),
         )
+
+    if action["action_type"] == "create_procurement_request":
+        return build_procurement_request_result(payload)
 
     raise ValueError(f"Unsupported action type: {action['action_type']}")
