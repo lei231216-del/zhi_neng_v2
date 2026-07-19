@@ -1,4 +1,5 @@
 from app.domain.procurement import WorkflowAnalysisResult, WorkflowType
+from app.repositories.users import get_demo_user_by_id
 from app.services.action_service import register_proposed_actions
 from app.services.audit_service import build_trace_event
 from app.services.procurement_compliance import (
@@ -16,12 +17,14 @@ class WorkflowAnalysisService:
         session_id: str,
         user_id: int,
         message: str,
+        workflow_type: str | None = None,
     ) -> WorkflowAnalysisResult:
-        workflow_type = _classify_workflow(message)
-        if workflow_type != WorkflowType.PROCUREMENT_REQUEST:
+        analyzed_workflow_type = _classify_workflow(message, workflow_type)
+        if analyzed_workflow_type != WorkflowType.PROCUREMENT_REQUEST:
             raise ValueError("Only procurement workflow analysis is supported in Phase 4")
 
-        draft = extract_procurement_request(message=message, requested_by="Alice Zhang")
+        requested_by, department_id = _resolve_requester(user_id)
+        draft = extract_procurement_request(message=message, requested_by=requested_by)
         rag_answer = RagService().query_policy(f"{message} 采购 预算 IT设备 审批 金额")
         compliance_results = evaluate_procurement_compliance(draft)
         approval_chain = plan_procurement_approval_chain(draft, compliance_results)
@@ -32,11 +35,19 @@ class WorkflowAnalysisService:
                     draft=draft,
                     approval_chain=approval_chain,
                     compliance_results=compliance_results,
+                    requester_user_id=user_id,
+                    requested_by=requested_by,
+                    department_id=department_id,
                 )
             ],
+            created_by=user_id,
         )
         trace = [
-            {"step": "classify_intent", "status": "success", "workflow_type": workflow_type},
+            {
+                "step": "classify_intent",
+                "status": "success",
+                "workflow_type": analyzed_workflow_type,
+            },
             {
                 "step": "extract_fields",
                 "status": "success",
@@ -63,7 +74,7 @@ class WorkflowAnalysisService:
 
         return WorkflowAnalysisResult(
             workflow_id=f"{session_id}-procurement",
-            workflow_type=workflow_type,
+            workflow_type=analyzed_workflow_type,
             session_id=session_id,
             user_id=user_id,
             draft=draft,
@@ -77,8 +88,41 @@ class WorkflowAnalysisService:
         )
 
 
-def _classify_workflow(message: str) -> WorkflowType:
-    procurement_keywords = ["采购", "购买", "预算", "供应商", "报价", "设备", "MacBook"]
-    if any(keyword in message for keyword in procurement_keywords):
+def _classify_workflow(
+    message: str,
+    requested_workflow_type: str | None = None,
+) -> WorkflowType:
+    if requested_workflow_type is not None:
+        requested_type = WorkflowType(requested_workflow_type)
+        if requested_type != WorkflowType.PROCUREMENT_REQUEST:
+            return requested_type
+        if _has_procurement_action_intent(message):
+            return requested_type
+        return WorkflowType.REIMBURSEMENT_REQUEST
+
+    if _has_procurement_action_intent(message):
         return WorkflowType.PROCUREMENT_REQUEST
     return WorkflowType.REIMBURSEMENT_REQUEST
+
+
+def _has_procurement_action_intent(message: str) -> bool:
+    explicit_procurement_terms = ["采购", "购买", "买"]
+    if any(term in message for term in explicit_procurement_terms):
+        return True
+
+    procurement_context_terms = ["供应商", "报价", "MacBook", "电脑", "笔记本", "IT设备"]
+    action_intent_terms = ["帮我", "想", "发起", "创建", "提交", "走流程", "办理", "申请"]
+    return any(term in message for term in procurement_context_terms) and any(
+        term in message for term in action_intent_terms
+    )
+
+
+def _resolve_requester(user_id: int) -> tuple[str, int | None]:
+    user = get_demo_user_by_id(user_id)
+    if user is None:
+        return f"User {user_id}", None
+
+    department_id = user["department_id"]
+    return str(user["display_name"]), (
+        int(department_id) if department_id is not None else None
+    )

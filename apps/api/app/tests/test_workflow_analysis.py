@@ -1,4 +1,9 @@
+import pytest
+from sqlmodel import Session, select
+
 from app.core.database import reset_database
+from app.core.database import engine
+from app.domain.agent import AgentAction
 from app.domain.procurement import ApprovalRole, WorkflowType
 from app.repositories.actions import get_action_by_action_id
 from app.services.workflow_service import WorkflowAnalysisService
@@ -37,3 +42,35 @@ def test_analyze_procurement_request_returns_compliance_chain_and_registered_act
         "propose_actions",
     ]
     assert result.audit_events[0]["event_type"] == "agent_trace"
+
+
+def test_policy_question_is_rejected_without_registering_action():
+    with pytest.raises(ValueError):
+        WorkflowAnalysisService().analyze(
+            session_id="policy-question-1",
+            user_id=1,
+            message="预算制度是什么？",
+        )
+
+    with Session(engine) as session:
+        actions = session.exec(select(AgentAction)).all()
+
+    assert actions == []
+
+
+def test_analyze_procurement_request_persists_requester_identity():
+    result = WorkflowAnalysisService().analyze(
+        session_id="proc-flow-identity",
+        user_id=2,
+        message="我想采购 3 台 MacBook Pro，预算 6 万，给算法组新同事使用，帮我看看能不能走采购流程。",
+    )
+
+    stored_action = get_action_by_action_id(result.proposed_actions[0]["action_id"])
+
+    assert result.draft.requested_by == "Bob Li"
+    assert stored_action is not None
+    assert stored_action.created_by == 2
+    assert stored_action.payload["requester_user_id"] == 2
+    assert stored_action.payload["requested_by"] == "Bob Li"
+    assert stored_action.payload["department_id"] == 1
+    assert stored_action.payload["draft"]["requested_by"] == "Bob Li"

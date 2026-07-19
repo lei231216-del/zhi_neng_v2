@@ -21,6 +21,7 @@ def analyze_workflow(request: WorkflowAnalyzeRequest) -> dict[str, object]:
             session_id=request.session_id,
             user_id=request.user_id,
             message=request.message,
+            workflow_type=request.workflow_type,
         )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc

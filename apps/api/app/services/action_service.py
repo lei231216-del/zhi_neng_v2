@@ -44,6 +44,7 @@ def build_create_manager_todo_action() -> dict[str, object]:
 def register_proposed_actions(
     session_id: str,
     actions: list[dict[str, object]],
+    created_by: int | None = None,
 ) -> list[dict[str, object]]:
     registered_actions = []
 
@@ -56,6 +57,7 @@ def register_proposed_actions(
             "status": "proposed",
             "execution_result": None,
             "audit_event": None,
+            "created_by": created_by,
         }
         create_proposed_action(proposed_action)
         registered_actions.append(dict(proposed_action))
@@ -137,6 +139,7 @@ def _action_to_response(
         "status": action.status,
         "execution_result": action.execution_result,
         "audit_event": audit_event,
+        "created_by": action.created_by,
     }
 
 

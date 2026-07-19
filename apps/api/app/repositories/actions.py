@@ -2,10 +2,15 @@ from sqlmodel import Session, select
 
 from app.core.database import create_db_and_tables, engine
 from app.domain.agent import AgentAction, AgentActionStatus, AgentActionType
+from app.repositories.users import ensure_demo_user_exists
 
 
 def create_proposed_action(action: dict[str, object]) -> AgentAction:
     create_db_and_tables()
+    created_by = action.get("created_by")
+    if created_by is not None:
+        ensure_demo_user_exists(int(created_by))
+
     with Session(engine) as session:
         db_action = AgentAction(
             action_id=str(action["action_id"]),
@@ -15,6 +20,7 @@ def create_proposed_action(action: dict[str, object]) -> AgentAction:
             payload=dict(action["payload"]),
             requires_confirmation=bool(action["requires_confirmation"]),
             status=AgentActionStatus.PROPOSED,
+            created_by=int(created_by) if created_by is not None else None,
         )
         session.add(db_action)
         session.commit()
