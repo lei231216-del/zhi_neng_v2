@@ -9,13 +9,16 @@ The evaluation set checks current capabilities:
 - Ingested policy documents must become queryable and return the expected source document.
 - Procurement workflow requests must return structured workflow diagnostics, compliance evidence,
   approval roles, and a confirmable procurement action proposal.
+- Procurement workflow requests must persist a replayable workflow instance when a case opts into
+  `expected_workflow_replay`.
 
 Current cases:
 
 - `procurement-high-it-001`: calls `/workflows/analyze`, expects a procurement
   workflow, procurement action proposal, policy citation, amount threshold rule,
-  IT equipment review rule, missing materials rule, and the department manager,
-  finance, procurement, and general manager approval roles.
+  IT equipment review rule, missing materials rule, self-approval warning, the
+  department manager, finance, procurement, and general manager approval roles,
+  and a replayable workflow record at `/workflows/{workflow_id}`.
 
 Run:
 
@@ -45,7 +48,8 @@ Expected summary:
 }
 ```
 
-Each result includes `citation_ok`, `actions_ok`, `document_ok`, `lifecycle_ok`, and `workflow_ok`.
-The lifecycle check is enabled per case with `expected_confirm_status`. The ingestion check is
-enabled per case with `setup_document` and `expected_document`. Workflow diagnostics are included
-when workflow expectations are present in `evals/cases/office_agent_cases.jsonl`.
+Each result includes `citation_ok`, `actions_ok`, `document_ok`, `lifecycle_ok`, `workflow_ok`,
+and `workflow_replay_ok`. The lifecycle check is enabled per case with `expected_confirm_status`.
+The ingestion check is enabled per case with `setup_document` and `expected_document`. Workflow
+diagnostics and replay checks are enabled by workflow expectations in
+`evals/cases/office_agent_cases.jsonl`.

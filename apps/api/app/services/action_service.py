@@ -6,10 +6,12 @@ from app.repositories.actions import (
     get_action_by_action_id,
     update_action_status,
 )
-from app.services.approval_service import build_leave_approval_result
 from app.services.audit_service import build_audit_event
-from app.services.procurement_service import build_procurement_request_result
-from app.services.todo_service import build_create_todo_result
+from app.services.tool_registry import execute_registered_tool
+from app.services.workflow_instance_service import (
+    mark_workflows_for_action_blocked,
+    sync_workflows_for_action_status,
+)
 
 
 _ACTION_SEQUENCE = count(1)
@@ -90,12 +92,17 @@ def confirm_action(action_id: str) -> dict[str, object]:
     if action.status == AgentActionStatus.REJECTED:
         raise ValueError("Rejected action cannot be confirmed")
 
-    execution_result = _execute_action(_action_to_response(action))
+    try:
+        execution_result = _execute_action(_action_to_response(action))
+    except ValueError:
+        mark_workflows_for_action_blocked(action_id)
+        raise
     persisted_action = update_action_status(
         action_id=action_id,
         status=AgentActionStatus.EXECUTED,
         execution_result=execution_result,
     )
+    sync_workflows_for_action_status(action_id, AgentActionStatus.EXECUTED)
     audit_event = build_audit_event(
         session_id=action.session_id,
         event_type="action_executed",
@@ -122,6 +129,7 @@ def reject_action(action_id: str) -> dict[str, object]:
         status=AgentActionStatus.REJECTED,
         execution_result=None,
     )
+    sync_workflows_for_action_status(action_id, AgentActionStatus.REJECTED)
     audit_event = build_audit_event(
         session_id=action.session_id,
         event_type="action_rejected",
@@ -161,26 +169,4 @@ def _action_to_response(
 
 
 def _execute_action(action: dict[str, object]) -> dict[str, object]:
-    payload = action["payload"]
-    if not isinstance(payload, dict):
-        raise ValueError("Action payload must be an object")
-
-    if action["action_type"] == "create_leave_approval":
-        return build_leave_approval_result(
-            requester_name=str(payload["requester_name"]),
-            reason=str(payload["reason"]),
-            start_at=str(payload["start_at"]),
-            end_at=str(payload["end_at"]),
-        )
-
-    if action["action_type"] == "create_todo":
-        return build_create_todo_result(
-            title=str(payload["title"]),
-            description=str(payload["description"]),
-            assignee_name=str(payload["assignee_name"]),
-        )
-
-    if action["action_type"] == "create_procurement_request":
-        return build_procurement_request_result({**payload, "action_id": action["action_id"]})
-
-    raise ValueError(f"Unsupported action type: {action['action_type']}")
+    return execute_registered_tool(action)

@@ -16,6 +16,8 @@ confirmation, and evaluation.
 - Leave approval action proposal
 - Manager reminder todo proposal
 - Procurement workflow analysis with extracted fields, compliance checks, approval chain, and confirmable action proposal
+- Persistent workflow instances with replayable draft, citations, compliance checks, approval chain, trace, and status
+- Tool registry metadata for executable Agent actions
 - Safety rule for self-approval requests
 - Backend action confirmation, rejection, and deterministic execution lifecycle
 - SQLModel persistence for actions, audit events, and knowledge document metadata
@@ -129,7 +131,7 @@ Procurement compliance demo:
 Expected behavior: identify a procurement workflow, extract item, quantity, amount, department,
 and purpose, cite procurement and budget policies, flag missing supplier/vendor and quote
 materials, build a department manager / finance / procurement / general manager approval chain,
-and propose `create_procurement_request` as a confirmable action.
+persist the workflow for replay, and propose `create_procurement_request` as a confirmable action.
 
 Knowledge ingestion:
 
@@ -145,7 +147,7 @@ Expected behavior: index the document from the right-side knowledge manager, the
 
 The current implementation is a local, deterministic interview demo with production-shaped
 persistence boundaries: SQLModel persists Agent actions, audit events, and knowledge document
-metadata in SQLite by default; LlamaIndex rebuilds an in-memory policy index from persisted seed
-and uploaded policy text; confirmed actions execute through backend approval/todo service
-contracts with audit output. PostgreSQL, pgvector, and Redis remain ready as infrastructure
+metadata, and workflow instances in SQLite by default; LlamaIndex rebuilds an in-memory policy
+index from persisted seed and uploaded policy text; confirmed actions execute through a tool
+registry backed by backend business service contracts with audit output. PostgreSQL, pgvector, and Redis remain ready as infrastructure
 boundaries for the next retrieval persistence upgrade.

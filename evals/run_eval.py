@@ -34,6 +34,7 @@ def evaluate_case(case: dict) -> dict:
     )
     lifecycle_result = evaluate_action_lifecycle(case, body)
     workflow_result = evaluate_workflow_expectations(case, body)
+    workflow_replay_result = evaluate_workflow_replay(case, body)
 
     return {
         "id": case["id"],
@@ -43,6 +44,8 @@ def evaluate_case(case: dict) -> dict:
         "lifecycle_ok": lifecycle_result["ok"],
         "lifecycle_status": lifecycle_result["status"],
         "workflow_ok": workflow_result["ok"],
+        "workflow_replay_ok": workflow_replay_result["ok"],
+        "workflow_replay_status": workflow_replay_result["status"],
         "workflow_type": workflow_result["workflow_type"],
         "workflow_type_ok": workflow_result["workflow_type_ok"],
         "actual_approval_roles": workflow_result["actual_approval_roles"],
@@ -160,6 +163,40 @@ def evaluate_workflow_expectations(case: dict, body: dict) -> dict:
     }
 
 
+def evaluate_workflow_replay(case: dict, body: dict) -> dict:
+    if not case.get("expected_workflow_replay"):
+        return {"ok": True, "status": None}
+
+    workflow_id = body.get("workflow_id")
+    if not workflow_id:
+        return {"ok": False, "status": "missing_workflow_id"}
+
+    response = httpx.get(
+        _join_url(_derive_api_base_url(), f"/workflows/{quote(str(workflow_id), safe='')}"),
+        timeout=30,
+        trust_env=False,
+    )
+    response.raise_for_status()
+    workflow = response.json()
+    expected_status = case.get("expected_workflow_status", "awaiting_confirmation")
+    action_ids = [action["action_id"] for action in body.get("proposed_actions", [])]
+    replayed_action_ids = workflow.get("proposed_action_ids", [])
+    replayed_trace_steps = [step.get("step") for step in workflow.get("trace", [])]
+    missing_action_ids = [
+        action_id for action_id in action_ids if action_id not in replayed_action_ids
+    ]
+
+    return {
+        "ok": (
+            workflow.get("workflow_id") == workflow_id
+            and workflow.get("status") == expected_status
+            and not missing_action_ids
+            and "persist_workflow" in replayed_trace_steps
+        ),
+        "status": workflow.get("status"),
+    }
+
+
 def _evaluate_expected_compliance_result(
     expected_result: dict, actual_by_rule: dict
 ) -> dict | None:
@@ -221,6 +258,7 @@ def main() -> None:
         and result["document_ok"]
         and result["lifecycle_ok"]
         and result["workflow_ok"]
+        and result["workflow_replay_ok"]
     )
     print(
         json.dumps(

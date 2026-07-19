@@ -31,6 +31,7 @@ def test_workflows_analyze_route_returns_procurement_analysis():
     assert body["draft"]["item_name"] == "MacBook Pro"
     assert body["proposed_actions"][0]["action_type"] == "create_procurement_request"
     assert body["approval_chain"][-1]["role"] == "general_manager"
+    assert body["trace"][-1]["step"] == "persist_workflow"
 
 
 @pytest.mark.parametrize(

@@ -11,6 +11,7 @@ from app.services.procurement_compliance import (
 from app.services.procurement_extractor import extract_procurement_request
 from app.services.procurement_service import build_create_procurement_action
 from app.services.rag_service import RagService
+from app.services.workflow_instance_service import persist_workflow_analysis
 
 
 class WorkflowAnalysisService:
@@ -23,7 +24,7 @@ class WorkflowAnalysisService:
     ) -> WorkflowAnalysisResult:
         analyzed_workflow_type = _classify_workflow(message, workflow_type)
         if analyzed_workflow_type != WorkflowType.PROCUREMENT_REQUEST:
-            raise ValueError("Only procurement workflow analysis is supported in Phase 4")
+            raise ValueError("Only procurement workflow analysis is supported")
 
         requested_by, department_id = _resolve_requester(user_id)
         draft = extract_procurement_request(message=message, requested_by=requested_by)
@@ -44,6 +45,7 @@ class WorkflowAnalysisService:
             ],
             created_by=user_id,
         )
+        workflow_id = f"wf-{proposed_actions[0]['action_id']}"
         trace = [
             {
                 "step": "classify_intent",
@@ -71,11 +73,11 @@ class WorkflowAnalysisService:
                 "approval_count": len(approval_chain),
             },
             {"step": "propose_actions", "status": "success", "count": len(proposed_actions)},
+            {"step": "persist_workflow", "status": "success", "count": 1},
         ]
         audit_events = [build_trace_event(session_id, trace)]
-
-        return WorkflowAnalysisResult(
-            workflow_id=f"{session_id}-procurement",
+        result = WorkflowAnalysisResult(
+            workflow_id=workflow_id,
             workflow_type=analyzed_workflow_type,
             session_id=session_id,
             user_id=user_id,
@@ -88,6 +90,8 @@ class WorkflowAnalysisService:
             trace=trace,
             audit_events=audit_events,
         )
+        persist_workflow_analysis(result)
+        return result
 
 
 def _classify_workflow(

@@ -1,5 +1,5 @@
-import { AgentChat } from '@/components/agent-chat'
+import { AgentOpsWorkspace } from '@/components/agent-ops-workspace'
 
 export default function HomePage() {
-  return <AgentChat />
+  return <AgentOpsWorkspace />
 }

@@ -25,7 +25,9 @@ FastAPI owns the product-facing API surface:
 - `/knowledge/query` for citation-backed policy answers
 - `/knowledge/documents` for text policy ingestion and indexed document listing
 - `/agent/message` for Agent orchestration
+- `/agent/tools` for registered tool metadata
 - `/workflows/analyze` for finance/procurement workflow analysis
+- `/workflows` and `/workflows/{workflow_id}` for workflow replay
 - `/agent/actions/{action_id}/confirm` for executing a proposed side-effect action
 - `/agent/actions/{action_id}/reject` for rejecting a proposed side-effect action
 - `/todos` and `/approvals/leave` for business action execution contracts
@@ -69,17 +71,37 @@ The current default database is SQLite for local reliability. PostgreSQL is avai
 retrieval index with pgvector persistence and real embedding models while keeping the API shape,
 citation DTOs, tests, frontend rendering, and eval checks.
 
-## Procurement Workflow Backbone
+## Procurement Workflow System
 
-Phase 4 adds `/workflows/analyze` for finance/procurement workflow analysis.
+V2.0 adds `/workflows/analyze` for finance/procurement workflow analysis.
 The workflow service classifies procurement intent, extracts a structured
 request draft, retrieves procurement policy with LlamaIndex, runs deterministic
 compliance rules, plans an approval chain, registers a proposed procurement
-action, and emits an audit trace.
+action, persists a workflow instance, and emits an audit trace.
 
 Policy retrieval provides evidence; deterministic compliance rules make the
 pass/warning/block decisions. This split keeps the Agent explainable and avoids
 outsourcing spending-control correctness to generated text.
+
+Workflow instances persist the replay surface for interviews and debugging:
+
+- structured draft fields
+- policy answer and citations
+- compliance diagnostics
+- approval chain
+- proposed action ids
+- trace steps
+- status: `awaiting_confirmation`, `executed`, `rejected`, or `blocked`
+
+When a linked action is confirmed, rejected, or blocked by a safety gate, the workflow status is
+updated through the same backend lifecycle path.
+
+## Tool Registry
+
+Side-effect action execution is routed through a small tool registry. The registry exposes
+metadata for `create_leave_approval`, `create_todo`, and `create_procurement_request`, including
+required fields, confirmation requirements, and risk level. This keeps the action lifecycle
+extensible without hiding business execution behind generated text.
 
 ## Action Lifecycle
 
@@ -104,17 +126,21 @@ with a demo fallback only when no events exist. This makes `agent_trace`, `actio
 
 The Next.js frontend is an Agent workspace, not a landing page. It displays:
 
-- User request presets
+- Agent and procurement workflow run modes
+- User request presets for policy, leave workflow, safety, and procurement
 - Knowledge manager for text policy ingestion and indexed document listing
 - Agent reply
+- Procurement draft fields, compliance checks, approval chain, and workflow history
+- Registered tool metadata
 - Citation cards
 - Proposed action cards that call backend confirm/reject APIs
 - Execution result and action audit summaries
 - Trace steps
 - Audit events
 
-The frontend calls its own `/api/agent/message` proxy, which forwards requests to the FastAPI
-backend. This keeps browser calls simple and avoids CORS friction during local demos.
+The frontend calls its own Next.js API proxies for Agent messages, workflow analysis, workflow
+history, action lifecycle, tool metadata, and knowledge documents. This keeps browser calls simple
+and avoids CORS friction during local demos.
 
 ## Evaluation
 
@@ -125,7 +151,7 @@ The evaluation harness checks current system promises:
 - Confirming a workflow action returns `executed`, an execution result, and an `action_executed`
   audit event.
 - Procurement workflow analysis returns extracted fields, policy citations, compliance
-  diagnostics, approval roles, and a confirmable procurement action proposal.
+  diagnostics, approval roles, a persisted workflow replay, and a confirmable procurement action proposal.
 - Unsafe requests return no citations and no actions.
 - Ingested documents become queryable and return the expected citation document.
 

@@ -3,6 +3,7 @@ from pydantic import BaseModel
 
 from app.services.agent_service import AgentService
 from app.services.action_service import confirm_action, reject_action
+from app.services.tool_registry import list_registered_tools
 
 
 router = APIRouter(prefix="/agent", tags=["agent"])
@@ -17,6 +18,11 @@ class AgentMessageRequest(BaseModel):
 @router.post("/message")
 def agent_message(request: AgentMessageRequest) -> dict[str, object]:
     return AgentService().handle_message(request.session_id, request.user_id, request.message)
+
+
+@router.get("/tools")
+def list_agent_tools() -> list[dict[str, object]]:
+    return list_registered_tools()
 
 
 @router.post("/actions/{action_id}/confirm")

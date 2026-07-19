@@ -97,18 +97,12 @@ What to say:
 审批类操作有权限边界。这个例子展示 Agent 不只是会做事，也要知道什么不能做。
 ```
 
-## Scenario 4: Procurement Workflow API Demo
+## Scenario 4: Procurement Workflow
 
-Call `/workflows/analyze`:
+Switch to `采购工作流`, then run:
 
-```bash
-curl -s http://127.0.0.1:8001/workflows/analyze \
-  -H "Content-Type: application/json" \
-  -d '{
-    "session_id": "procurement-demo-1",
-    "user_id": 1,
-    "message": "我想采购 3 台 MacBook Pro，预算 6 万，给算法组新同事使用，帮我看看能不能走采购流程。"
-  }'
+```text
+我想采购 3 台 MacBook Pro，预算 6 万，给算法组新同事使用，帮我看看能不能走采购流程。
 ```
 
 Show:
@@ -119,15 +113,17 @@ Show:
 - The approval chain includes department manager, finance, procurement, and general manager.
 - The proposed action is `create_procurement_request`.
 - The action requires confirmation before execution.
-- The trace/audit output records classification, retrieval, compliance, approval planning, and action proposal.
+- The workflow list contains a replayable persisted workflow instance.
+- The tool registry shows `create_procurement_request` as a high-risk confirmable tool.
+- The trace/audit output records classification, retrieval, compliance, approval planning, action proposal, and persistence.
 
 What to say:
 
 ```text
-这一阶段采购流还没有放进前端，我会用 API 展示核心能力。这里不是把 RAG 回答直接当成
-采购判断。Retrieval 只负责给出制度 evidence，真正的金额阈值、IT 设备复核、缺材料风险和
-审批链由 deterministic rules 计算。本 demo 因为缺 vendor 和 quote，确认前会被 safety gate
-拦住；审批人身份解析以 warning 提醒人工复核，避免 Agent 把材料或权限不完整的采购单直接推进执行。
+这里不是把 RAG 回答直接当成采购判断。Retrieval 只负责给出制度 evidence，真正的金额阈值、
+IT 设备复核、缺材料风险和审批链由 deterministic rules 计算。工作流实例会持久化，右侧可以
+回放 draft、citation、rule、approval chain 和 trace。本 demo 因为缺 vendor 和 quote，确认前会被
+safety gate 拦住；审批人身份解析以 warning 提醒人工复核。
 ```
 
 ## Scenario 5: Knowledge Ingestion
@@ -190,8 +186,10 @@ What to say:
 - The project references a real office domain: leave approval, manager reminders, policy handbook.
 - The architecture separates RAG, Agent orchestration, business actions, human confirmation, and audit.
 - Procurement workflow analysis separates retrieval evidence from deterministic spending-control rules.
+- Workflow instances can be replayed from persisted state, not only from the first response.
+- Tool registry metadata makes action execution extensible and inspectable.
 - The knowledge layer supports ingestion and uses LlamaIndex with deterministic local retrieval for testability.
 - Confirmed actions execute through backend approval/todo service contracts, not only frontend state.
-- SQLModel persists Agent actions, audit events, and knowledge document metadata.
+- SQLModel persists Agent actions, audit events, workflow instances, and knowledge document metadata.
 - The next production milestone is pgvector retrieval persistence and real embeddings while preserving
   the same citations, UI, lifecycle, and eval contracts.

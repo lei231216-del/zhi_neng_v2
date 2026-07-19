@@ -1,5 +1,12 @@
 import { z } from 'zod'
-import type { AgentResponse, KnowledgeDocumentSummary, ProposedAction } from './types'
+import type {
+  AgentResponse,
+  AgentTool,
+  KnowledgeDocumentSummary,
+  ProposedAction,
+  WorkflowAnalysisResponse,
+  WorkflowInstance,
+} from './types'
 
 const citationSchema = z.object({
   document_name: z.string(),
@@ -26,7 +33,11 @@ const auditEventSchema = z.object({
 const proposedActionSchema = z.object({
   action_id: z.string(),
   session_id: z.string(),
-  action_type: z.enum(['create_todo', 'create_leave_approval']),
+  action_type: z.enum([
+    'create_todo',
+    'create_leave_approval',
+    'create_procurement_request',
+  ]),
   summary: z.string(),
   payload: z.record(z.unknown()),
   requires_confirmation: z.boolean(),
@@ -56,6 +67,61 @@ const knowledgeDocumentSummarySchema = z.object({
   created_at: z.string(),
 })
 
+const complianceResultSchema = z.object({
+  rule_id: z.string(),
+  severity: z.enum(['pass', 'warning', 'block']),
+  message: z.string(),
+  evidence: z.array(z.string()),
+  required_fields: z.array(z.string()),
+  suggested_next_step: z.string(),
+})
+
+const approvalStepSchema = z.object({
+  role: z.string(),
+  reason: z.string(),
+})
+
+const workflowBaseSchema = z.object({
+  workflow_id: z.string(),
+  workflow_type: z.literal('procurement_request'),
+  session_id: z.string(),
+  user_id: z.number(),
+  draft: z.record(z.unknown()),
+  rag_answer: z.object({
+    question: z.string(),
+    answer: z.string(),
+    citations: z.array(citationSchema),
+  }),
+  citations: z.array(citationSchema),
+  compliance_results: z.array(complianceResultSchema),
+  approval_chain: z.array(approvalStepSchema),
+  trace: z.array(traceStepSchema),
+})
+
+const workflowAnalysisResponseSchema = workflowBaseSchema.extend({
+  proposed_actions: z.array(proposedActionSchema),
+  audit_events: z.array(auditEventSchema).optional(),
+})
+
+const workflowInstanceSchema = workflowBaseSchema.extend({
+  status: z.enum(['awaiting_confirmation', 'executed', 'rejected', 'blocked']),
+  title: z.string(),
+  summary: z.string(),
+  proposed_action_ids: z.array(z.string()),
+  proposed_actions: z.array(proposedActionSchema),
+  created_at: z.string(),
+  updated_at: z.string(),
+})
+
+const agentToolSchema = z.object({
+  tool_id: z.string(),
+  label: z.string(),
+  description: z.string(),
+  required_fields: z.array(z.string()),
+  requires_confirmation: z.boolean(),
+  risk_level: z.enum(['low', 'medium', 'high']),
+})
+
 export async function sendAgentMessage(message: string): Promise<AgentResponse> {
   const response = await fetch('/api/agent/message', {
     method: 'POST',
@@ -68,6 +134,46 @@ export async function sendAgentMessage(message: string): Promise<AgentResponse> 
   }
 
   return agentResponseSchema.parse(await response.json())
+}
+
+export async function analyzeProcurementWorkflow(
+  message: string,
+): Promise<WorkflowAnalysisResponse> {
+  const response = await fetch('/api/workflows/analyze', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ session_id: 'procurement-demo-session', user_id: 1, message }),
+  })
+
+  if (!response.ok) {
+    throw new Error(`Workflow analysis failed: ${response.status}`)
+  }
+
+  return workflowAnalysisResponseSchema.parse(await response.json())
+}
+
+export async function listWorkflows(): Promise<WorkflowInstance[]> {
+  const response = await fetch('/api/workflows', {
+    method: 'GET',
+  })
+
+  if (!response.ok) {
+    throw new Error(`Workflow list failed: ${response.status}`)
+  }
+
+  return z.array(workflowInstanceSchema).parse(await response.json())
+}
+
+export async function listAgentTools(): Promise<AgentTool[]> {
+  const response = await fetch('/api/agent/tools', {
+    method: 'GET',
+  })
+
+  if (!response.ok) {
+    throw new Error(`Agent tools list failed: ${response.status}`)
+  }
+
+  return z.array(agentToolSchema).parse(await response.json())
 }
 
 export async function confirmAgentAction(actionId: string): Promise<ProposedAction> {

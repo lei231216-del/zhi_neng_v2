@@ -41,6 +41,7 @@ def test_analyze_procurement_request_returns_compliance_chain_and_registered_act
         "run_compliance",
         "plan_approval_chain",
         "propose_actions",
+        "persist_workflow",
     ]
     assert result.audit_events[0]["event_type"] == "agent_trace"
 

@@ -8,6 +8,7 @@ import type { ProposedAction } from '@/lib/types'
 const actionLabels: Record<ProposedAction['action_type'], string> = {
   create_todo: '待办',
   create_leave_approval: '审批',
+  create_procurement_request: '采购',
 }
 
 const statusLabels: Record<ProposedAction['status'], string> = {
@@ -28,7 +29,13 @@ function formatPayloadValue(value: unknown): string {
   return String(value)
 }
 
-export function ActionCard({ action }: { action: ProposedAction }) {
+export function ActionCard({
+  action,
+  onMutation,
+}: {
+  action: ProposedAction
+  onMutation?: (action: ProposedAction) => void
+}) {
   const [currentAction, setCurrentAction] = useState<ProposedAction>(action)
   const [isMutating, setIsMutating] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -39,6 +46,7 @@ export function ActionCard({ action }: { action: ProposedAction }) {
   async function handleAction(operation: 'confirm' | 'reject') {
     setIsMutating(true)
     setError(null)
+    let actionForRefresh = currentAction
 
     try {
       const updatedAction =
@@ -46,10 +54,12 @@ export function ActionCard({ action }: { action: ProposedAction }) {
           ? await confirmAgentAction(currentAction.action_id)
           : await rejectAgentAction(currentAction.action_id)
       setCurrentAction(updatedAction)
+      actionForRefresh = updatedAction
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Agent action failed')
     } finally {
       setIsMutating(false)
+      onMutation?.(actionForRefresh)
     }
   }
 

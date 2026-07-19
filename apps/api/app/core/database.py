@@ -21,7 +21,16 @@ engine = create_engine(
 
 
 def _import_domain_models() -> None:
-    from app.domain import agent, approvals, audit, documents, organization, todos, users  # noqa: F401
+    from app.domain import (  # noqa: F401
+        agent,
+        approvals,
+        audit,
+        documents,
+        organization,
+        todos,
+        users,
+        workflows,
+    )
 
 
 def create_db_and_tables() -> None:

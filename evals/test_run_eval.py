@@ -114,6 +114,85 @@ def test_evaluate_case_uses_case_api_path_for_workflow(monkeypatch):
     assert result["workflow_ok"] is True
 
 
+def test_evaluate_case_checks_persisted_workflow_replay(monkeypatch):
+    calls = []
+
+    def fake_post(url: str, **kwargs):
+        calls.append({"method": "POST", "url": url, "json": kwargs.get("json")})
+        return FakeResponse(
+            {
+                "workflow_id": "wf-action-1",
+                "workflow_type": "procurement_request",
+                "approval_chain": [{"role": "department_manager"}],
+                "compliance_results": [{"rule_id": "procurement.amount_threshold"}],
+                "rag_answer": {"citations": []},
+                "proposed_actions": [
+                    {"action_type": "create_procurement_request", "action_id": "action-1"}
+                ],
+            }
+        )
+
+    def fake_get(url: str, **kwargs):
+        calls.append({"method": "GET", "url": url, "json": kwargs.get("json")})
+        return FakeResponse(
+            {
+                "workflow_id": "wf-action-1",
+                "status": "awaiting_confirmation",
+                "proposed_action_ids": ["action-1"],
+                "trace": [
+                    {"step": "classify_intent", "status": "success"},
+                    {"step": "persist_workflow", "status": "success"},
+                ],
+            }
+        )
+
+    monkeypatch.setattr(run_eval.httpx, "post", fake_post)
+    monkeypatch.setattr(run_eval.httpx, "get", fake_get)
+
+    result = run_eval.evaluate_case(
+        {
+            "id": "procurement-high-it-001",
+            "api_path": "/workflows/analyze",
+            "input": "我想采购 3 台 MacBook Pro，预算 6 万。",
+            "expected_citation": False,
+            "expected_actions": ["create_procurement_request"],
+            "expected_workflow_type": "procurement_request",
+            "expected_approval_roles": ["department_manager"],
+            "expected_compliance_rule_ids": ["procurement.amount_threshold"],
+            "expected_workflow_replay": True,
+        }
+    )
+
+    assert calls[1]["method"] == "GET"
+    assert calls[1]["url"].endswith("/workflows/wf-action-1")
+    assert result["workflow_replay_ok"] is True
+
+
+def test_evaluate_workflow_replay_requires_persist_workflow_trace(monkeypatch):
+    def fake_get(url: str, **kwargs):
+        _ = url, kwargs
+        return FakeResponse(
+            {
+                "workflow_id": "wf-action-1",
+                "status": "awaiting_confirmation",
+                "proposed_action_ids": ["action-1"],
+                "trace": [{"step": "classify_intent", "status": "success"}],
+            }
+        )
+
+    monkeypatch.setattr(run_eval.httpx, "get", fake_get)
+
+    result = run_eval.evaluate_workflow_replay(
+        {"expected_workflow_replay": True},
+        {
+            "workflow_id": "wf-action-1",
+            "proposed_actions": [{"action_id": "action-1"}],
+        },
+    )
+
+    assert result["ok"] is False
+
+
 def test_evaluate_case_normalizes_base_url_and_api_path(monkeypatch):
     calls = []
 
