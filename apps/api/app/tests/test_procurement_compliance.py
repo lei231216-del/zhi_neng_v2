@@ -157,6 +157,28 @@ def test_missing_materials_derive_from_actual_fields_when_metadata_is_stale():
     assert materials_result.required_fields == ["vendor", "quote"]
 
 
+def test_missing_materials_ignore_stale_metadata_when_actual_fields_are_present():
+    draft = ProcurementRequestDraft(
+        item_name="白板笔",
+        quantity=20,
+        estimated_amount=800,
+        department="运营组",
+        business_purpose="会议室补充办公用品",
+        vendor="办公用品供应商",
+        quote="provided",
+        requested_by="Alice Zhang",
+        missing_fields=["vendor", "quote"],
+    )
+
+    results = evaluate_procurement_compliance(draft)
+    materials_result = next(
+        result for result in results if result.rule_id == "procurement.missing_materials"
+    )
+
+    assert materials_result.severity == ComplianceSeverity.PASS
+    assert materials_result.required_fields == []
+
+
 def test_planner_derives_roles_from_compliance_results():
     draft = ProcurementRequestDraft(
         item_name="白板笔",

@@ -46,7 +46,7 @@ def plan_procurement_approval_chain(
     reasons = {
         ApprovalRole.DEPARTMENT_MANAGER: "Business necessity and department budget",
         ApprovalRole.FINANCE_REVIEWER: "Amount reaches finance review threshold",
-        ApprovalRole.PROCUREMENT_REVIEWER: "IT equipment purchase requires procurement review",
+        ApprovalRole.PROCUREMENT_REVIEWER: "Procurement review is required by policy",
         ApprovalRole.GENERAL_MANAGER: "Amount exceeds 50000",
     }
     role_order = [
@@ -130,9 +130,6 @@ def _missing_materials_rule(draft: ProcurementRequestDraft) -> ComplianceCheckRe
         material_fields.append("vendor")
     if not draft.quote:
         material_fields.append("quote")
-    for field in ["vendor", "quote"]:
-        if field in draft.missing_fields and field not in material_fields:
-            material_fields.append(field)
 
     if material_fields:
         return ComplianceCheckResult(
