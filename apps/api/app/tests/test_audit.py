@@ -31,11 +31,11 @@ def test_build_trace_event_records_step_count():
 
 def test_audit_session_route_returns_trace_events():
     client = TestClient(app)
-    response = client.get("/audit/sessions/s-1/events")
+    response = client.get("/audit/sessions/demo-fallback/events")
 
     assert response.status_code == 200
     body = response.json()
-    assert body["session_id"] == "s-1"
+    assert body["session_id"] == "demo-fallback"
     assert body["events"][0]["event_type"] == "agent_trace"
 
 
