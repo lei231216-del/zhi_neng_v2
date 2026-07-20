@@ -4,7 +4,7 @@
 
 **Goal:** Turn the current procurement workflow backbone into a v2.0 interview-grade Agent Ops product surface.
 
-**Architecture:** Keep the system Python-first and deterministic. Add persistent workflow instances beside persisted actions/audits, move action execution behind a small tool registry, expose workflow/tool APIs, and upgrade the frontend into an operations workspace that can demonstrate chat, procurement analysis, citations, approval chains, actions, traces, workflow history, and tool capabilities in one screen.
+**Architecture:** Keep the system Python-first and deterministic. Add persistent workflow instances beside persisted actions/audits, move action execution behind a small tool registry, expose workflow/tool APIs, and upgrade the frontend into an operations workspace that can demonstrate chat, procurement analysis, citations, concrete approval chains, actions, traces, workflow history, and tool capabilities in one screen.
 
 **Tech Stack:** FastAPI, SQLModel, Pydantic, deterministic LlamaIndex retrieval boundary, pytest, ruff, Next.js, React, TypeScript, Zod, lucide-react.
 
@@ -16,7 +16,12 @@
   - Persist every procurement analysis as a workflow instance.
   - Store draft fields, citations, compliance results, approval chain, proposed action ids, trace, and status.
   - Expose workflow list/detail endpoints for replay.
-  - Update workflow status when linked actions execute or reject.
+  - Update workflow status when linked actions execute, reject, or block.
+- Final hardening:
+  - Promote blocked action confirmation to a first-class action lifecycle state.
+  - Persist confirmed leave/todo/procurement business records.
+  - Resolve approval-chain roles into concrete demo approvers.
+  - Add idempotent demo seed samples for clean local databases.
 - Backend tool registry:
   - Replace hard-coded action execution branching with a registry of executable tools.
   - Expose tool metadata for frontend/interview inspection.
@@ -27,7 +32,7 @@
   - Render procurement draft, compliance checks, approval chain, citations, proposed procurement action, trace, and persisted workflow history.
   - Render available tools so interviewers can see this is extensible beyond one script.
 - Evaluation and documentation:
-  - Extend eval expectations to cover persisted workflow replay and self-approval warning.
+  - Extend eval expectations to cover persisted workflow replay, concrete approvers, and multiple procurement scenarios.
   - Update README, architecture, demo script, and evaluation docs to describe the final v2.0 shape.
 
 ## Non-Goals
@@ -46,4 +51,3 @@
 - Frontend can run the flagship procurement demo without curl.
 - Frontend can show workflow history, compliance diagnostics, approval chain, trace, and citations.
 - Backend tests, frontend lint/build, eval tests, HTTP eval, and manual smoke checks pass.
-

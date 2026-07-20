@@ -111,9 +111,12 @@ Show:
 - The compliance diagnostics flag missing supplier/vendor and quote materials.
 - Procurement and budget policy citations are visible.
 - The approval chain includes department manager, finance, procurement, and general manager.
+- Each approval step includes a concrete demo approver.
 - The proposed action is `create_procurement_request`.
 - The action requires confirmation before execution.
+- Confirming this incomplete action marks both the action and workflow as `blocked`.
 - The workflow list contains a replayable persisted workflow instance.
+- The workflow panel can seed stable demo samples when the local database is clean.
 - The tool registry shows `create_procurement_request` as a high-risk confirmable tool.
 - The trace/audit output records classification, retrieval, compliance, approval planning, action proposal, and persistence.
 
@@ -123,7 +126,8 @@ What to say:
 这里不是把 RAG 回答直接当成采购判断。Retrieval 只负责给出制度 evidence，真正的金额阈值、
 IT 设备复核、缺材料风险和审批链由 deterministic rules 计算。工作流实例会持久化，右侧可以
 回放 draft、citation、rule、approval chain 和 trace。本 demo 因为缺 vendor 和 quote，确认前会被
-safety gate 拦住；审批人身份解析以 warning 提醒人工复核。
+safety gate 拦住，action 和 workflow 都会变成 blocked。审批链会解析到具体 demo 审批人，
+self-approval 规则会记录独立审批人校验结果。
 ```
 
 ## Scenario 5: Knowledge Ingestion
@@ -168,8 +172,8 @@ Expected summary:
 
 ```json
 {
-  "passed": 5,
-  "total": 5
+  "passed": 8,
+  "total": 8
 }
 ```
 
@@ -178,7 +182,8 @@ What to say:
 ```text
 我给 Agent 行为做了最小评测集，覆盖政策问答、工作流动作、安全拒绝、确认后是否
 真的进入业务执行路径、上传制度后能否被检索命中，以及 procurement-high-it-001
-这样的高金额 IT 采购 workflow case。这组评测可以防止关键 Agent 边界回退。
+这样的高金额 IT 采购 workflow case，也覆盖低金额普通采购、中金额 IT 采购、缺材料采购、
+具体审批人和 workflow replay。这组评测可以防止关键 Agent 边界回退。
 ```
 
 ## Interview Emphasis

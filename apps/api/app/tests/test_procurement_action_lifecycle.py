@@ -2,12 +2,14 @@ import pytest
 from sqlmodel import Session, select
 
 from app.core.database import engine, reset_database
-from app.domain.agent import AgentAction
+from app.domain.agent import AgentAction, AgentActionStatus
+from app.domain.audit import AuditEvent
 from app.domain.procurement import (
     ApprovalRole,
     ApprovalStep,
     ComplianceCheckResult,
     ComplianceSeverity,
+    ProcurementRequest,
     ProcurementRequestDraft,
 )
 from app.repositories.actions import get_action_by_action_id
@@ -98,8 +100,16 @@ def _assert_confirmation_is_blocked(
 
     stored_action = get_action_by_action_id(action_id)
     assert stored_action is not None
-    assert stored_action.status == "proposed"
-    assert stored_action.execution_result is None
+    assert stored_action.status == AgentActionStatus.BLOCKED
+    assert stored_action.execution_result["status"] == "blocked"
+    assert expected_message in stored_action.execution_result["reason"]
+
+    with Session(engine) as session:
+        audit_event = session.exec(
+            select(AuditEvent).where(AuditEvent.event_type == "action_blocked")
+        ).one()
+
+    assert audit_event.payload["action_id"] == action_id
 
 
 def test_ready_procurement_action_executes_to_submitted_for_approval() -> None:
@@ -113,10 +123,18 @@ def test_ready_procurement_action_executes_to_submitted_for_approval() -> None:
     assert execution_result["request_type"] == "procurement"
     assert execution_result["status"] == "submitted_for_approval"
     assert execution_result["approval_chain"][0]["role"] == "department_manager"
+    assert execution_result["approval_chain"][0]["approver_id"] is not None
+    assert execution_result["approval_chain"][0]["approver_name"]
     assert execution_result["item_name"] == "MacBook Pro"
     assert execution_result["estimated_amount"] == 8999
     assert execution_result["requester_user_id"] == 1
     assert execution_result["requested_by"] == "Alice Zhang"
+
+    with Session(engine) as session:
+        procurement_request = session.exec(select(ProcurementRequest)).one()
+
+    assert procurement_request.request_id == execution_result["request_id"]
+    assert procurement_request.status == "submitted_for_approval"
 
 
 def test_procurement_request_id_is_unique_per_action() -> None:

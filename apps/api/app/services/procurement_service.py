@@ -1,10 +1,15 @@
 import re
 
+from sqlmodel import Session
+
+from app.core.database import create_db_and_tables, engine
 from app.domain.procurement import (
     ApprovalStep,
     ComplianceCheckResult,
+    ProcurementRequest,
     ProcurementRequestDraft,
 )
+from app.repositories.users import ensure_demo_user_exists, resolve_demo_approver_for_role
 
 CORE_CONFIRMATION_FIELDS = [
     "item_name",
@@ -61,17 +66,112 @@ def build_procurement_request_result(payload: dict[str, object]) -> dict[str, ob
     ):
         raise ValueError("Procurement request requires vendor and quote before confirmation")
 
+    action_id = payload.get("action_id")
+    request_id = _build_request_id(draft, action_id)
+    requester_user_id = int(payload.get("requester_user_id") or 999)
+    department_id = (
+        int(payload["department_id"]) if payload.get("department_id") is not None else None
+    )
+    approval_chain = _enrich_approval_chain(
+        payload.get("approval_chain", []),
+        requester_user_id=requester_user_id,
+        department_id=department_id,
+    )
+    compliance_results = _as_dict_list(payload.get("compliance_results", []))
+    request = _create_procurement_request(
+        request_id=request_id,
+        draft=draft,
+        requester_user_id=requester_user_id,
+        requested_by=str(payload.get("requested_by") or draft.get("requested_by")),
+        department_id=department_id,
+        approval_chain=approval_chain,
+        compliance_results=compliance_results,
+    )
+
     return {
         "request_type": "procurement",
         "status": "submitted_for_approval",
-        "request_id": _build_request_id(draft, payload.get("action_id")),
+        "id": request.id,
+        "request_id": request.request_id,
         "item_name": draft.get("item_name"),
         "estimated_amount": draft.get("estimated_amount"),
-        "requester_user_id": payload.get("requester_user_id"),
-        "requested_by": payload.get("requested_by") or draft.get("requested_by"),
-        "department_id": payload.get("department_id"),
-        "approval_chain": payload.get("approval_chain", []),
+        "requester_user_id": requester_user_id,
+        "requested_by": request.requested_by,
+        "department_id": department_id,
+        "approval_chain": approval_chain,
     }
+
+
+def _create_procurement_request(
+    *,
+    request_id: str,
+    draft: dict[str, object],
+    requester_user_id: int,
+    requested_by: str,
+    department_id: int | None,
+    approval_chain: list[dict[str, object]],
+    compliance_results: list[dict[str, object]],
+) -> ProcurementRequest:
+    create_db_and_tables()
+    ensure_demo_user_exists(requester_user_id)
+    approver_ids = [
+        int(step["approver_id"])
+        for step in approval_chain
+        if step.get("approver_id") is not None
+    ]
+    for approver_id in approver_ids:
+        ensure_demo_user_exists(approver_id)
+
+    with Session(engine) as session:
+        request = ProcurementRequest(
+            request_id=request_id,
+            requester_user_id=requester_user_id,
+            requested_by=requested_by,
+            department_id=department_id,
+            item_name=str(draft["item_name"]),
+            quantity=int(draft["quantity"]),
+            estimated_amount=int(draft["estimated_amount"]),
+            department=str(draft["department"]),
+            business_purpose=str(draft["business_purpose"]),
+            vendor=str(draft["vendor"]),
+            quote=str(draft["quote"]),
+            approval_chain=approval_chain,
+            compliance_results=compliance_results,
+        )
+        session.add(request)
+        session.commit()
+        session.refresh(request)
+        return request
+
+
+def _enrich_approval_chain(
+    approval_chain: object,
+    requester_user_id: int,
+    department_id: int | None,
+) -> list[dict[str, object]]:
+    enriched_steps = []
+    for raw_step in _as_dict_list(approval_chain):
+        role = str(raw_step.get("role"))
+        if raw_step.get("approver_id") is None:
+            approver = resolve_demo_approver_for_role(
+                role=role,
+                requester_user_id=requester_user_id,
+                department_id=department_id,
+            )
+            raw_step["approver_id"] = (
+                int(approver["id"]) if approver is not None else None
+            )
+            raw_step["approver_name"] = (
+                str(approver["display_name"]) if approver is not None else None
+            )
+        enriched_steps.append(raw_step)
+    return enriched_steps
+
+
+def _as_dict_list(value: object) -> list[dict[str, object]]:
+    if not isinstance(value, list):
+        return []
+    return [dict(item) for item in value if isinstance(item, dict)]
 
 
 def _has_non_empty_string(value: object) -> bool:

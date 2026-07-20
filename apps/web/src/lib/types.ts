@@ -19,7 +19,7 @@ export type ProposedAction = {
   summary: string
   payload: Record<string, unknown>
   requires_confirmation: boolean
-  status: 'proposed' | 'executed' | 'rejected'
+  status: 'proposed' | 'executed' | 'rejected' | 'blocked'
   execution_result?: Record<string, unknown> | null
   audit_event?: AuditEvent | null
 }
@@ -124,4 +124,9 @@ export type AgentTool = {
   required_fields: string[]
   requires_confirmation: boolean
   risk_level: 'low' | 'medium' | 'high'
+}
+
+export type DemoSeedResult = {
+  seeded_workflows: number
+  workflow_ids: string[]
 }

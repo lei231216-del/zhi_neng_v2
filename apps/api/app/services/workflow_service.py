@@ -29,8 +29,17 @@ class WorkflowAnalysisService:
         requested_by, department_id = _resolve_requester(user_id)
         draft = extract_procurement_request(message=message, requested_by=requested_by)
         rag_answer = RagService().query_policy(f"{message} 采购 预算 IT设备 审批 金额")
-        compliance_results = evaluate_procurement_compliance(draft)
-        approval_chain = plan_procurement_approval_chain(draft, compliance_results)
+        compliance_results = evaluate_procurement_compliance(
+            draft,
+            requester_user_id=user_id,
+            department_id=department_id,
+        )
+        approval_chain = plan_procurement_approval_chain(
+            draft,
+            compliance_results,
+            requester_user_id=user_id,
+            department_id=department_id,
+        )
         proposed_actions = register_proposed_actions(
             session_id=session_id,
             actions=[

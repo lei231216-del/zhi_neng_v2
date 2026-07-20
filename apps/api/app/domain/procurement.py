@@ -1,6 +1,9 @@
+from datetime import datetime, timezone
 from enum import StrEnum
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field as PydanticField
+from sqlalchemy import JSON, Column
+from sqlmodel import Field, SQLModel
 
 from app.services.rag_service import Citation
 
@@ -32,21 +35,42 @@ class ProcurementRequestDraft(BaseModel):
     vendor: str | None = None
     quote: str | None = None
     requested_by: str
-    missing_fields: list[str] = Field(default_factory=list)
+    missing_fields: list[str] = PydanticField(default_factory=list)
 
 
 class ComplianceCheckResult(BaseModel):
     rule_id: str
     severity: ComplianceSeverity
     message: str
-    evidence: list[str] = Field(default_factory=list)
-    required_fields: list[str] = Field(default_factory=list)
+    evidence: list[str] = PydanticField(default_factory=list)
+    required_fields: list[str] = PydanticField(default_factory=list)
     suggested_next_step: str
 
 
 class ApprovalStep(BaseModel):
     role: ApprovalRole
     reason: str
+    approver_id: int | None = None
+    approver_name: str | None = None
+
+
+class ProcurementRequest(SQLModel, table=True):
+    id: int | None = Field(default=None, primary_key=True)
+    request_id: str = Field(index=True, unique=True)
+    requester_user_id: int = Field(foreign_key="user.id")
+    requested_by: str
+    department_id: int | None = Field(default=None, foreign_key="department.id")
+    item_name: str
+    quantity: int
+    estimated_amount: int
+    department: str
+    business_purpose: str
+    vendor: str
+    quote: str
+    status: str = Field(default="submitted_for_approval", index=True)
+    approval_chain: list[dict] = Field(sa_column=Column(JSON))
+    compliance_results: list[dict] = Field(sa_column=Column(JSON))
+    created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
 
 
 class WorkflowAnalysisResult(BaseModel):

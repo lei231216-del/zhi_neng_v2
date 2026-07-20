@@ -50,6 +50,7 @@ def evaluate_case(case: dict) -> dict:
         "workflow_type_ok": workflow_result["workflow_type_ok"],
         "actual_approval_roles": workflow_result["actual_approval_roles"],
         "missing_approval_roles": workflow_result["missing_approval_roles"],
+        "missing_approver_roles": workflow_result["missing_approver_roles"],
         "actual_compliance_rule_ids": workflow_result["actual_compliance_rule_ids"],
         "missing_compliance_rule_ids": workflow_result["missing_compliance_rule_ids"],
         "missing_compliance_results": workflow_result["missing_compliance_results"],
@@ -109,12 +110,14 @@ def evaluate_workflow_expectations(case: dict, body: dict) -> dict:
     expected_roles = case.get("expected_approval_roles", [])
     expected_rules = case.get("expected_compliance_rule_ids", [])
     expected_results = case.get("expected_compliance_results", [])
+    expects_concrete_approvers = bool(case.get("expected_concrete_approvers"))
 
     if (
         expected_workflow_type is None
         and not expected_roles
         and not expected_rules
         and not expected_results
+        and not expects_concrete_approvers
     ):
         return {
             "ok": True,
@@ -122,6 +125,7 @@ def evaluate_workflow_expectations(case: dict, body: dict) -> dict:
             "workflow_type_ok": True,
             "actual_approval_roles": [],
             "missing_approval_roles": [],
+            "missing_approver_roles": [],
             "actual_compliance_rule_ids": [],
             "missing_compliance_rule_ids": [],
             "missing_compliance_results": [],
@@ -131,8 +135,14 @@ def evaluate_workflow_expectations(case: dict, body: dict) -> dict:
     workflow_type_ok = (
         expected_workflow_type is None or workflow_type == expected_workflow_type
     )
-    actual_roles = [step.get("role") for step in body.get("approval_chain", [])]
+    approval_chain = body.get("approval_chain", [])
+    actual_roles = [step.get("role") for step in approval_chain]
     missing_roles = [role for role in expected_roles if role not in actual_roles]
+    missing_approver_roles = _find_missing_approver_roles(
+        approval_chain=approval_chain,
+        expected_roles=expected_roles,
+        enabled=expects_concrete_approvers,
+    )
     actual_results = body.get("compliance_results", [])
     actual_rules = [result.get("rule_id") for result in actual_results]
     missing_rules = [rule_id for rule_id in expected_rules if rule_id not in actual_rules]
@@ -150,6 +160,7 @@ def evaluate_workflow_expectations(case: dict, body: dict) -> dict:
         "ok": (
             workflow_type_ok
             and not missing_roles
+            and not missing_approver_roles
             and not missing_rules
             and not missing_results
         ),
@@ -157,10 +168,34 @@ def evaluate_workflow_expectations(case: dict, body: dict) -> dict:
         "workflow_type_ok": workflow_type_ok,
         "actual_approval_roles": actual_roles,
         "missing_approval_roles": missing_roles,
+        "missing_approver_roles": missing_approver_roles,
         "actual_compliance_rule_ids": actual_rules,
         "missing_compliance_rule_ids": missing_rules,
         "missing_compliance_results": missing_results,
     }
+
+
+def _find_missing_approver_roles(
+    approval_chain: list[dict],
+    expected_roles: list[str],
+    enabled: bool,
+) -> list[str]:
+    if not enabled:
+        return []
+
+    missing_roles = []
+    for role in expected_roles:
+        matching_step = next(
+            (step for step in approval_chain if step.get("role") == role),
+            None,
+        )
+        if (
+            matching_step is None
+            or matching_step.get("approver_id") is None
+            or not matching_step.get("approver_name")
+        ):
+            missing_roles.append(role)
+    return missing_roles
 
 
 def evaluate_workflow_replay(case: dict, body: dict) -> dict:

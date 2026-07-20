@@ -4,6 +4,10 @@ from app.core.database import reset_database
 from app.repositories.actions import get_action_by_action_id
 from app.services import action_service
 from app.services.action_service import confirm_action, register_proposed_actions
+from sqlmodel import Session, select
+
+from app.core.database import engine
+from app.domain.approvals import Approval
 
 
 def setup_function() -> None:
@@ -59,6 +63,13 @@ def test_confirm_action_updates_persisted_status_and_result():
     assert stored_action is not None
     assert stored_action.status == "executed"
     assert stored_action.execution_result["approval_type"] == "leave"
+
+    with Session(engine) as session:
+        approval = session.exec(select(Approval)).one()
+
+    assert approval.id == stored_action.execution_result["id"]
+    assert approval.requester_id == 1
+    assert approval.approver_id is not None
 
 
 def test_register_proposed_actions_skips_existing_id_after_process_restart(monkeypatch):

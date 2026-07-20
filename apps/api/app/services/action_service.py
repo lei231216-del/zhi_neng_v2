@@ -91,11 +91,29 @@ def confirm_action(action_id: str) -> dict[str, object]:
         return _action_to_response(action)
     if action.status == AgentActionStatus.REJECTED:
         raise ValueError("Rejected action cannot be confirmed")
+    if action.status == AgentActionStatus.BLOCKED:
+        raise ValueError("Blocked action cannot be confirmed")
 
     try:
         execution_result = _execute_action(_action_to_response(action))
-    except ValueError:
+    except ValueError as exc:
+        blocked_result = {"status": "blocked", "reason": str(exc)}
+        update_action_status(
+            action_id=action_id,
+            status=AgentActionStatus.BLOCKED,
+            execution_result=blocked_result,
+        )
         mark_workflows_for_action_blocked(action_id)
+        build_audit_event(
+            session_id=action.session_id,
+            event_type="action_blocked",
+            payload={
+                "action_id": action_id,
+                "action_type": action.action_type,
+                "status": "blocked",
+                "reason": str(exc),
+            },
+        )
         raise
     persisted_action = update_action_status(
         action_id=action_id,
@@ -122,6 +140,8 @@ def reject_action(action_id: str) -> dict[str, object]:
     if action.status == AgentActionStatus.EXECUTED:
         raise ValueError("Executed action cannot be rejected")
     if action.status == AgentActionStatus.REJECTED:
+        return _action_to_response(action)
+    if action.status == AgentActionStatus.BLOCKED:
         return _action_to_response(action)
 
     persisted_action = update_action_status(

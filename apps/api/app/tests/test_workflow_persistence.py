@@ -125,3 +125,4 @@ def test_blocked_procurement_confirmation_updates_workflow_status() -> None:
     assert confirm_response.status_code == 400
     assert detail_response.status_code == 200
     assert detail_response.json()["status"] == "blocked"
+    assert detail_response.json()["proposed_actions"][0]["status"] == "blocked"

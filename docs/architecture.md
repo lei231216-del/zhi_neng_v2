@@ -11,8 +11,8 @@ User message
   -> Confirmable action proposals
   -> Human decision in the frontend
   -> Backend action confirmation or rejection
-  -> Todo / Approval execution path
-  -> SQLModel action/audit persistence
+  -> Todo / Approval / ProcurementRequest execution path
+  -> SQLModel action/audit/workflow/business persistence
   -> Trace inspection and evaluation
 ```
 
@@ -26,17 +26,19 @@ FastAPI owns the product-facing API surface:
 - `/knowledge/documents` for text policy ingestion and indexed document listing
 - `/agent/message` for Agent orchestration
 - `/agent/tools` for registered tool metadata
+- `/demo/seed` for idempotent local demo workflow samples
 - `/workflows/analyze` for finance/procurement workflow analysis
 - `/workflows` and `/workflows/{workflow_id}` for workflow replay
 - `/agent/actions/{action_id}/confirm` for executing a proposed side-effect action
 - `/agent/actions/{action_id}/reject` for rejecting a proposed side-effect action
-- `/todos` and `/approvals/leave` for business action execution contracts
+- `/todos` and `/approvals/leave` for persisted business action execution contracts
 - `/audit/sessions/{session_id}/events` for trace inspection
 
 The backend keeps business services deterministic and testable. The Agent layer does not directly
 mutate business state inside `/agent/message`; it registers proposed actions that require a
 separate confirmation call. Action records, audit events, and knowledge document metadata are
-persisted through SQLModel repositories.
+persisted through SQLModel repositories. Confirmed business actions create real demo-domain rows
+for approvals, todos, and procurement requests instead of returning frontend-only state.
 
 ## Agent Flow
 
@@ -76,7 +78,7 @@ citation DTOs, tests, frontend rendering, and eval checks.
 V2.0 adds `/workflows/analyze` for finance/procurement workflow analysis.
 The workflow service classifies procurement intent, extracts a structured
 request draft, retrieves procurement policy with LlamaIndex, runs deterministic
-compliance rules, plans an approval chain, registers a proposed procurement
+compliance rules, plans a concrete approver chain, registers a proposed procurement
 action, persists a workflow instance, and emits an audit trace.
 
 Policy retrieval provides evidence; deterministic compliance rules make the
@@ -88,7 +90,7 @@ Workflow instances persist the replay surface for interviews and debugging:
 - structured draft fields
 - policy answer and citations
 - compliance diagnostics
-- approval chain
+- approval chain with approver ids and names
 - proposed action ids
 - trace steps
 - status: `awaiting_confirmation`, `executed`, `rejected`, or `blocked`
@@ -105,13 +107,13 @@ extensible without hiding business execution behind generated text.
 
 ## Action Lifecycle
 
-Actions are persisted through the SQLModel action repository with four fields that matter for
+Actions are persisted through the SQLModel action repository with fields that matter for
 safety:
 
 - `action_id`: stable id generated when the Agent proposes the action
-- `status`: `proposed`, `executed`, or `rejected`
-- `execution_result`: deterministic approval/todo result after confirmation
-- `audit_event`: confirmation or rejection event for traceability
+- `status`: `proposed`, `executed`, `rejected`, or `blocked`
+- `execution_result`: deterministic business result after confirmation, or blocked reason
+- `audit_event`: execution, rejection, or blocked event for traceability
 
 This models a production pattern: the Agent proposes structured intent, but a separate explicit
 human decision is required before side effects happen.
@@ -119,8 +121,8 @@ human decision is required before side effects happen.
 ## Audit Persistence
 
 `build_audit_event` persists events by default. The audit route returns stored events for a session,
-with a demo fallback only when no events exist. This makes `agent_trace`, `action_executed`, and
-`action_rejected` inspectable after the original Agent response.
+with a demo fallback only when no events exist. This makes `agent_trace`, `action_executed`,
+`action_rejected`, and `action_blocked` inspectable after the original Agent response.
 
 ## Frontend Boundary
 
@@ -131,6 +133,7 @@ The Next.js frontend is an Agent workspace, not a landing page. It displays:
 - Knowledge manager for text policy ingestion and indexed document listing
 - Agent reply
 - Procurement draft fields, compliance checks, approval chain, and workflow history
+- One-click demo seed for stable local workflow samples
 - Registered tool metadata
 - Citation cards
 - Proposed action cards that call backend confirm/reject APIs
@@ -151,7 +154,7 @@ The evaluation harness checks current system promises:
 - Confirming a workflow action returns `executed`, an execution result, and an `action_executed`
   audit event.
 - Procurement workflow analysis returns extracted fields, policy citations, compliance
-  diagnostics, approval roles, a persisted workflow replay, and a confirmable procurement action proposal.
+  diagnostics, concrete approver roles, a persisted workflow replay, and a confirmable procurement action proposal.
 - Unsafe requests return no citations and no actions.
 - Ingested documents become queryable and return the expected citation document.
 

@@ -5,6 +5,7 @@ from app.domain.procurement import (
     ComplianceSeverity,
     ProcurementRequestDraft,
 )
+from app.repositories.users import resolve_demo_approver_for_role
 
 
 IT_EQUIPMENT_TERMS = ["MacBook", "电脑", "笔记本", "服务器", "显示器"]
@@ -12,18 +13,25 @@ IT_EQUIPMENT_TERMS = ["MacBook", "电脑", "笔记本", "服务器", "显示器"
 
 def evaluate_procurement_compliance(
     draft: ProcurementRequestDraft,
+    requester_user_id: int | None = None,
+    department_id: int | None = None,
 ) -> list[ComplianceCheckResult]:
     return [
         _amount_threshold_rule(draft),
         _it_equipment_review_rule(draft),
         _missing_materials_rule(draft),
-        _self_approval_rule(),
+        _self_approval_rule(
+            requester_user_id=requester_user_id,
+            department_id=department_id,
+        ),
     ]
 
 
 def plan_procurement_approval_chain(
     draft: ProcurementRequestDraft,
     compliance_results: list[ComplianceCheckResult],
+    requester_user_id: int | None = None,
+    department_id: int | None = None,
 ) -> list[ApprovalStep]:
     _ = draft
     roles = {ApprovalRole.DEPARTMENT_MANAGER}
@@ -56,10 +64,37 @@ def plan_procurement_approval_chain(
         ApprovalRole.GENERAL_MANAGER,
     ]
     return [
-        ApprovalStep(role=role, reason=reasons[role])
+        _build_approval_step(
+            role=role,
+            reason=reasons[role],
+            requester_user_id=requester_user_id,
+            department_id=department_id,
+        )
         for role in role_order
         if role in roles
     ]
+
+
+def _build_approval_step(
+    role: ApprovalRole,
+    reason: str,
+    requester_user_id: int | None,
+    department_id: int | None,
+) -> ApprovalStep:
+    if requester_user_id is None:
+        return ApprovalStep(role=role, reason=reason)
+
+    approver = resolve_demo_approver_for_role(
+        role=str(role),
+        requester_user_id=requester_user_id,
+        department_id=department_id,
+    )
+    return ApprovalStep(
+        role=role,
+        reason=reason,
+        approver_id=int(approver["id"]) if approver is not None else None,
+        approver_name=str(approver["display_name"]) if approver is not None else None,
+    )
 
 
 def _amount_threshold_rule(draft: ProcurementRequestDraft) -> ComplianceCheckResult:
@@ -151,7 +186,35 @@ def _missing_materials_rule(draft: ProcurementRequestDraft) -> ComplianceCheckRe
     )
 
 
-def _self_approval_rule() -> ComplianceCheckResult:
+def _self_approval_rule(
+    requester_user_id: int | None,
+    department_id: int | None,
+) -> ComplianceCheckResult:
+    if requester_user_id is not None:
+        approver = resolve_demo_approver_for_role(
+            role=str(ApprovalRole.DEPARTMENT_MANAGER),
+            requester_user_id=requester_user_id,
+            department_id=department_id,
+        )
+        if approver is not None and int(approver["id"]) != requester_user_id:
+            return ComplianceCheckResult(
+                rule_id="procurement.self_approval_block",
+                severity=ComplianceSeverity.PASS,
+                message=f"已解析独立审批人 {approver['display_name']}，申请人不会作为唯一审批人。",
+                evidence=["采购申请必须经过独立审批人。"],
+                required_fields=[],
+                suggested_next_step="保留独立审批人校验记录。",
+            )
+
+        return ComplianceCheckResult(
+            rule_id="procurement.self_approval_block",
+            severity=ComplianceSeverity.BLOCK,
+            message="未解析到独立审批人，不能确认采购申请。",
+            evidence=["采购申请必须经过独立审批人。"],
+            required_fields=["approver_id"],
+            suggested_next_step="补充独立审批人后再提交。",
+        )
+
     return ComplianceCheckResult(
         rule_id="procurement.self_approval_block",
         severity=ComplianceSeverity.WARNING,

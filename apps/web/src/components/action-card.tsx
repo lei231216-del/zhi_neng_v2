@@ -1,7 +1,7 @@
 'use client'
 
 import { CheckCircle2, Clock3, Loader2, XCircle } from 'lucide-react'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { confirmAgentAction, rejectAgentAction } from '@/lib/api'
 import type { ProposedAction } from '@/lib/types'
 
@@ -15,6 +15,7 @@ const statusLabels: Record<ProposedAction['status'], string> = {
   proposed: '待确认',
   executed: '已执行',
   rejected: '已拒绝',
+  blocked: '已阻塞',
 }
 
 function formatPayloadValue(value: unknown): string {
@@ -42,6 +43,10 @@ export function ActionCard({
   const payloadEntries = Object.entries(currentAction.payload)
   const resultEntries = Object.entries(currentAction.execution_result ?? {})
   const isSettled = currentAction.status !== 'proposed'
+
+  useEffect(() => {
+    setCurrentAction(action)
+  }, [action])
 
   async function handleAction(operation: 'confirm' | 'reject') {
     setIsMutating(true)
@@ -76,6 +81,7 @@ export function ActionCard({
           {currentAction.status === 'proposed' && <Clock3 size={14} />}
           {currentAction.status === 'executed' && <CheckCircle2 size={14} />}
           {currentAction.status === 'rejected' && <XCircle size={14} />}
+          {currentAction.status === 'blocked' && <XCircle size={14} />}
           {statusLabels[currentAction.status]}
         </span>
       </div>

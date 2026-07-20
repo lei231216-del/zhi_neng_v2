@@ -2,6 +2,7 @@ import { z } from 'zod'
 import type {
   AgentResponse,
   AgentTool,
+  DemoSeedResult,
   KnowledgeDocumentSummary,
   ProposedAction,
   WorkflowAnalysisResponse,
@@ -41,7 +42,7 @@ const proposedActionSchema = z.object({
   summary: z.string(),
   payload: z.record(z.unknown()),
   requires_confirmation: z.boolean(),
-  status: z.enum(['proposed', 'executed', 'rejected']),
+  status: z.enum(['proposed', 'executed', 'rejected', 'blocked']),
   execution_result: z.record(z.unknown()).nullable().optional(),
   audit_event: auditEventSchema.nullable().optional(),
 })
@@ -122,6 +123,11 @@ const agentToolSchema = z.object({
   risk_level: z.enum(['low', 'medium', 'high']),
 })
 
+const demoSeedResultSchema = z.object({
+  seeded_workflows: z.number(),
+  workflow_ids: z.array(z.string()),
+})
+
 export async function sendAgentMessage(message: string): Promise<AgentResponse> {
   const response = await fetch('/api/agent/message', {
     method: 'POST',
@@ -174,6 +180,18 @@ export async function listAgentTools(): Promise<AgentTool[]> {
   }
 
   return z.array(agentToolSchema).parse(await response.json())
+}
+
+export async function seedDemoWorkspace(): Promise<DemoSeedResult> {
+  const response = await fetch('/api/demo/seed', {
+    method: 'POST',
+  })
+
+  if (!response.ok) {
+    throw new Error(`Demo seed failed: ${response.status}`)
+  }
+
+  return demoSeedResultSchema.parse(await response.json())
 }
 
 export async function confirmAgentAction(actionId: string): Promise<ProposedAction> {

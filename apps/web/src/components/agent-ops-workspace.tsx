@@ -19,6 +19,7 @@ import {
   analyzeProcurementWorkflow,
   listAgentTools,
   listWorkflows,
+  seedDemoWorkspace,
   sendAgentMessage,
 } from '@/lib/api'
 import type {
@@ -75,6 +76,7 @@ export function AgentOpsWorkspace() {
   const [error, setError] = useState<string | null>(null)
   const [isRunning, setIsRunning] = useState(false)
   const [isRefreshing, setIsRefreshing] = useState(false)
+  const [isSeeding, setIsSeeding] = useState(false)
 
   const displayWorkflow = selectedWorkflow ?? workflowResponse
   const activeCitations = displayWorkflow?.citations ?? agentResponse?.rag_answer.citations ?? []
@@ -122,6 +124,19 @@ export function AgentOpsWorkspace() {
       }
       return current
     })
+  }
+
+  async function handleSeedDemo() {
+    setIsSeeding(true)
+    setError(null)
+    try {
+      await seedDemoWorkspace()
+      await refreshWorkspaceData()
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Demo seed failed')
+    } finally {
+      setIsSeeding(false)
+    }
   }
 
   async function handleRun() {
@@ -296,8 +311,10 @@ export function AgentOpsWorkspace() {
           <WorkflowHistory
             isRefreshing={isRefreshing}
             onRefresh={() => void refreshWorkspaceData()}
+            onSeed={() => void handleSeedDemo()}
             onSelect={setSelectedWorkflow}
             selectedWorkflowId={selectedWorkflow?.workflow_id}
+            isSeeding={isSeeding}
             workflows={workflows}
           />
           <ToolRegistry tools={tools} />
@@ -407,13 +424,17 @@ function WorkflowHistory({
   workflows,
   selectedWorkflowId,
   isRefreshing,
+  isSeeding,
   onRefresh,
+  onSeed,
   onSelect,
 }: {
   workflows: WorkflowInstance[]
   selectedWorkflowId?: string
   isRefreshing: boolean
+  isSeeding: boolean
   onRefresh: () => void
+  onSeed: () => void
   onSelect: (workflow: WorkflowInstance) => void
 }) {
   return (
@@ -423,6 +444,15 @@ function WorkflowHistory({
           <GitBranch size={16} />
           工作流
         </h2>
+        <button
+          aria-label="生成 Demo 数据"
+          className="icon-button"
+          disabled={isSeeding}
+          onClick={onSeed}
+          type="button"
+        >
+          {isSeeding ? <Loader2 size={15} /> : <Database size={15} />}
+        </button>
         <button
           aria-label="刷新工作流"
           className="icon-button"

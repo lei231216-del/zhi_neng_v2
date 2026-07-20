@@ -27,6 +27,7 @@ def _import_domain_models() -> None:
         audit,
         documents,
         organization,
+        procurement,
         todos,
         users,
         workflows,

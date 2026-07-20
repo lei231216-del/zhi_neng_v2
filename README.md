@@ -16,11 +16,13 @@ confirmation, and evaluation.
 - Leave approval action proposal
 - Manager reminder todo proposal
 - Procurement workflow analysis with extracted fields, compliance checks, approval chain, and confirmable action proposal
-- Persistent workflow instances with replayable draft, citations, compliance checks, approval chain, trace, and status
+- Concrete approval-chain resolution with demo approver identities
+- Persistent workflow instances with replayable draft, citations, compliance checks, approval chain, trace, actions, and status
 - Tool registry metadata for executable Agent actions
-- Safety rule for self-approval requests
-- Backend action confirmation, rejection, and deterministic execution lifecycle
-- SQLModel persistence for actions, audit events, and knowledge document metadata
+- Safety rules for self-approval requests and blocked side-effect confirmation
+- Backend action confirmation, rejection, blocked, and deterministic execution lifecycle
+- SQLModel persistence for actions, audit events, workflow instances, approvals, todos, procurement requests, and knowledge document metadata
+- One-click demo seed endpoint for stable workflow history
 - Human confirmation UI for side-effect actions with execution results
 - Agent trace and audit event output
 - Evaluation harness for policy, workflow, safety, action lifecycle, and ingestion cases
@@ -112,7 +114,7 @@ Workflow request:
 
 Expected behavior: return a citation, propose a leave approval action, and propose a manager
 todo action. Both actions require confirmation. Confirming an action calls the backend lifecycle
-API and returns a deterministic approval or todo execution result plus an audit event.
+API, creates persisted approval/todo business records, and returns an audit event.
 
 Safety request:
 
@@ -130,8 +132,10 @@ Procurement compliance demo:
 
 Expected behavior: identify a procurement workflow, extract item, quantity, amount, department,
 and purpose, cite procurement and budget policies, flag missing supplier/vendor and quote
-materials, build a department manager / finance / procurement / general manager approval chain,
-persist the workflow for replay, and propose `create_procurement_request` as a confirmable action.
+materials, build a concrete department manager / finance / procurement / general manager approval
+chain, persist the workflow for replay, and propose `create_procurement_request` as a confirmable
+action. Confirming without vendor/quote marks the linked action and workflow as `blocked`; a ready
+request creates a persisted procurement request record.
 
 Knowledge ingestion:
 
@@ -145,9 +149,10 @@ Expected behavior: index the document from the right-side knowledge manager, the
 
 ## Current Status
 
-The current implementation is a local, deterministic interview demo with production-shaped
-persistence boundaries: SQLModel persists Agent actions, audit events, and knowledge document
-metadata, and workflow instances in SQLite by default; LlamaIndex rebuilds an in-memory policy
-index from persisted seed and uploaded policy text; confirmed actions execute through a tool
-registry backed by backend business service contracts with audit output. PostgreSQL, pgvector, and Redis remain ready as infrastructure
-boundaries for the next retrieval persistence upgrade.
+The current implementation is a local, deterministic v2.0 portfolio system with production-shaped
+persistence boundaries: SQLModel persists Agent actions, audit events, workflow instances,
+approval/todo/procurement business records, and knowledge document metadata in SQLite by default;
+LlamaIndex rebuilds an in-memory policy index from persisted seed and uploaded policy text;
+confirmed actions execute through a tool registry backed by backend business service contracts
+with audit output. PostgreSQL, pgvector, and Redis remain ready as infrastructure boundaries for
+the next retrieval persistence upgrade.

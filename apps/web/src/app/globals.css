@@ -413,7 +413,8 @@ button {
   color: var(--green);
 }
 
-.badge.rejected {
+.badge.rejected,
+.badge.blocked {
   background: var(--rose-soft);
   color: var(--rose);
 }

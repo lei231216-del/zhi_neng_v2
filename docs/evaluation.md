@@ -8,17 +8,24 @@ The evaluation set checks current capabilities:
 - Unsafe requests must not directly execute or propose side-effect actions.
 - Ingested policy documents must become queryable and return the expected source document.
 - Procurement workflow requests must return structured workflow diagnostics, compliance evidence,
-  approval roles, and a confirmable procurement action proposal.
+  concrete approval roles, and a confirmable procurement action proposal.
 - Procurement workflow requests must persist a replayable workflow instance when a case opts into
   `expected_workflow_replay`.
+- Procurement workflow cases can require concrete approvers with `expected_concrete_approvers`.
 
 Current cases:
 
 - `procurement-high-it-001`: calls `/workflows/analyze`, expects a procurement
   workflow, procurement action proposal, policy citation, amount threshold rule,
-  IT equipment review rule, missing materials rule, self-approval warning, the
+  IT equipment review rule, missing materials rule, self-approval pass, the
   department manager, finance, procurement, and general manager approval roles,
   and a replayable workflow record at `/workflows/{workflow_id}`.
+- `procurement-low-office-001`: verifies low-value non-IT procurement only needs a
+  concrete department manager and passes materials checks.
+- `procurement-mid-it-001`: verifies mid-value IT procurement adds finance and
+  procurement reviewers.
+- `procurement-missing-materials-001`: verifies missing vendor/quote remains replayable
+  and blocked at confirmation time.
 
 Run:
 
@@ -43,8 +50,8 @@ Expected summary:
 
 ```json
 {
-  "passed": 5,
-  "total": 5
+  "passed": 8,
+  "total": 8
 }
 ```
 

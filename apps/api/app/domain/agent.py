@@ -16,6 +16,7 @@ class AgentActionStatus(StrEnum):
     CONFIRMED = "confirmed"
     EXECUTED = "executed"
     REJECTED = "rejected"
+    BLOCKED = "blocked"
     FAILED = "failed"
 
 

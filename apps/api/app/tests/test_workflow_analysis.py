@@ -31,6 +31,8 @@ def test_analyze_procurement_request_returns_compliance_chain_and_registered_act
         ApprovalRole.PROCUREMENT_REVIEWER,
         ApprovalRole.GENERAL_MANAGER,
     ]
+    assert all(step.approver_id is not None for step in result.approval_chain)
+    assert all(step.approver_name for step in result.approval_chain)
     assert result.proposed_actions[0]["action_type"] == "create_procurement_request"
     assert result.proposed_actions[0]["status"] == "proposed"
     assert get_action_by_action_id(result.proposed_actions[0]["action_id"]) is not None

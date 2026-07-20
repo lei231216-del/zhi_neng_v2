@@ -65,8 +65,16 @@ def test_evaluate_workflow_expectations_checks_procurement_fields():
         body={
             "workflow_type": "procurement_request",
             "approval_chain": [
-                {"role": "department_manager"},
-                {"role": "finance_reviewer"},
+                {
+                    "role": "department_manager",
+                    "approver_id": 4,
+                    "approver_name": "Frank Chen",
+                },
+                {
+                    "role": "finance_reviewer",
+                    "approver_id": 5,
+                    "approver_name": "Fiona Liu",
+                },
             ],
             "compliance_results": [
                 {"rule_id": "procurement.amount_threshold", "severity": "warning"}
@@ -76,6 +84,32 @@ def test_evaluate_workflow_expectations_checks_procurement_fields():
 
     assert result["ok"] is True
     assert result["workflow_type"] == "procurement_request"
+    assert result["missing_approver_roles"] == []
+
+
+def test_evaluate_workflow_expectations_requires_concrete_approvers():
+    result = evaluate_workflow_expectations(
+        case={
+            "expected_workflow_type": "procurement_request",
+            "expected_approval_roles": ["department_manager", "finance_reviewer"],
+            "expected_concrete_approvers": True,
+        },
+        body={
+            "workflow_type": "procurement_request",
+            "approval_chain": [
+                {
+                    "role": "department_manager",
+                    "approver_id": 4,
+                    "approver_name": "Frank Chen",
+                },
+                {"role": "finance_reviewer"},
+            ],
+            "compliance_results": [],
+        },
+    )
+
+    assert result["ok"] is False
+    assert result["missing_approver_roles"] == ["finance_reviewer"]
 
 
 def test_evaluate_case_uses_case_api_path_for_workflow(monkeypatch):

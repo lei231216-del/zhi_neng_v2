@@ -1,11 +1,22 @@
 from fastapi import FastAPI
 
 from app.core.config import settings
-from app.routers import agent, approvals, audit, auth, documents, organization, todos, workflows
+from app.routers import (
+    agent,
+    approvals,
+    audit,
+    auth,
+    demo,
+    documents,
+    organization,
+    todos,
+    workflows,
+)
 
 
 app = FastAPI(title="Enterprise Office Agent API")
 app.include_router(auth.router)
+app.include_router(demo.router)
 app.include_router(organization.router)
 app.include_router(todos.router)
 app.include_router(approvals.router)
