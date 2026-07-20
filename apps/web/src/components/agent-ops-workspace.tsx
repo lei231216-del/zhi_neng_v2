@@ -119,6 +119,8 @@ export function AgentOpsWorkspace() {
     )
 
     if (!linkedWorkflow) {
+      const auditEvents = await listSessionAuditEvents(action.session_id)
+      setSelectedAuditEvents(auditEvents)
       return
     }
 
@@ -318,7 +320,7 @@ export function AgentOpsWorkspace() {
               <section>
                 <h2 className="section-heading">
                   <ShieldAlert size={16} />
-                  待确认动作
+                  关联动作
                 </h2>
                 <div className="action-list">
                   {activeActions.map((action) => (
@@ -545,7 +547,12 @@ function ToolRegistry({ tools }: { tools: AgentTool[] }) {
           <article className="tool-card" key={tool.tool_id}>
             <div className="tool-header">
               <strong>{tool.label}</strong>
-              <span className={`badge risk-${tool.risk_level}`}>{tool.risk_level}</span>
+              <div className="tool-badges">
+                <span className={`badge risk-${tool.risk_level}`}>{tool.risk_level}</span>
+                {tool.requires_confirmation && (
+                  <span className="badge awaiting_confirmation">confirm</span>
+                )}
+              </div>
             </div>
             <span className="meta-line">{tool.tool_id}</span>
             <div className="field-chip-row">

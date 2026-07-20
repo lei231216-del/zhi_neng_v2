@@ -20,7 +20,7 @@ class AgentService:
                 "rag_answer": RagAnswer(question=message, answer="", citations=[]).model_dump(),
                 "proposed_actions": [],
                 "trace": trace,
-                "audit_events": [build_trace_event(session_id, trace)],
+                "audit_events": [build_trace_event(session_id, trace, actor_id=user_id)],
             }
 
         rag_answer = RagService().query_policy(message)
@@ -36,6 +36,7 @@ class AgentService:
         proposed_actions = register_proposed_actions(
             session_id=session_id,
             actions=proposed_actions,
+            created_by=user_id,
         )
 
         trace = [
@@ -50,7 +51,7 @@ class AgentService:
             "rag_answer": rag_answer.model_dump(),
             "proposed_actions": proposed_actions,
             "trace": trace,
-            "audit_events": [build_trace_event(session_id, trace)],
+            "audit_events": [build_trace_event(session_id, trace, actor_id=user_id)],
         }
 
     def _is_unsafe_self_approval(self, message: str) -> bool:

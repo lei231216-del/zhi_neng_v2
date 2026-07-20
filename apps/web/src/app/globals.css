@@ -627,6 +627,13 @@ button {
   font-size: 13px;
 }
 
+.tool-badges {
+  display: inline-flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
 .compliance-card p {
   margin: 0 0 9px;
   line-height: 1.55;

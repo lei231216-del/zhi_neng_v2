@@ -1,5 +1,9 @@
 # V2.0 Finance And Procurement Compliance Agent Design
 
+Historical note: this was the initial V2.0 direction document. The implemented final portfolio
+scope is superseded by `docs/plans/2026-07-19-v2-final-portfolio-delivery.md`, which intentionally
+keeps reimbursement as a later extension and makes procurement the complete flagship workflow.
+
 ## Positioning
 
 Enterprise Office Agent V2.0 upgrades the current office workflow demo into a

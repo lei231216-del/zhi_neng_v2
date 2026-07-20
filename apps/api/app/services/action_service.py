@@ -6,6 +6,7 @@ from app.repositories.actions import (
     get_action_by_action_id,
     update_action_status,
 )
+from app.repositories.users import ensure_demo_user_exists
 from app.services.audit_service import build_audit_event
 from app.services.tool_registry import execute_registered_tool
 from app.services.workflow_instance_service import (
@@ -84,8 +85,9 @@ def _build_unique_action_id(
             return action_id
 
 
-def confirm_action(action_id: str) -> dict[str, object]:
+def confirm_action(action_id: str, actor_id: int) -> dict[str, object]:
     action = _get_action_or_raise(action_id)
+    _authorize_action_actor(action, actor_id=actor_id)
 
     if action.status == AgentActionStatus.EXECUTED:
         return _action_to_response(action)
@@ -107,6 +109,7 @@ def confirm_action(action_id: str) -> dict[str, object]:
         audit_event = build_audit_event(
             session_id=action.session_id,
             event_type="action_blocked",
+            actor_id=actor_id,
             payload={
                 "action_id": action_id,
                 "action_type": action.action_type,
@@ -124,6 +127,7 @@ def confirm_action(action_id: str) -> dict[str, object]:
     audit_event = build_audit_event(
         session_id=action.session_id,
         event_type="action_executed",
+        actor_id=actor_id,
         payload={
             "action_id": action_id,
             "action_type": action.action_type,
@@ -134,8 +138,9 @@ def confirm_action(action_id: str) -> dict[str, object]:
     return _action_to_response(persisted_action, audit_event=audit_event)
 
 
-def reject_action(action_id: str) -> dict[str, object]:
+def reject_action(action_id: str, actor_id: int) -> dict[str, object]:
     action = _get_action_or_raise(action_id)
+    _authorize_action_actor(action, actor_id=actor_id)
 
     if action.status == AgentActionStatus.EXECUTED:
         raise ValueError("Executed action cannot be rejected")
@@ -153,6 +158,7 @@ def reject_action(action_id: str) -> dict[str, object]:
     audit_event = build_audit_event(
         session_id=action.session_id,
         event_type="action_rejected",
+        actor_id=actor_id,
         payload={
             "action_id": action_id,
             "action_type": action.action_type,
@@ -168,6 +174,16 @@ def _get_action_or_raise(action_id: str) -> AgentAction:
     if action is None:
         raise KeyError(action_id)
     return action
+
+
+def _authorize_action_actor(action: AgentAction, actor_id: int) -> None:
+    if isinstance(actor_id, bool) or actor_id <= 0:
+        raise PermissionError("Action mutation requires a valid actor")
+    ensure_demo_user_exists(actor_id)
+    if action.created_by is None:
+        raise PermissionError("Action requires a creator before confirmation")
+    if action.created_by != actor_id:
+        raise PermissionError("Only the action creator can confirm or reject this action")
 
 
 def _action_to_response(

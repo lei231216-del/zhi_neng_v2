@@ -9,7 +9,7 @@ from app.domain.procurement import (
     ProcurementRequest,
     ProcurementRequestDraft,
 )
-from app.repositories.users import ensure_demo_user_exists
+from app.repositories.users import ensure_demo_user_exists, get_demo_user_by_id
 from app.services.procurement_compliance import (
     evaluate_procurement_compliance,
     plan_procurement_approval_chain,
@@ -72,10 +72,7 @@ def build_procurement_request_result(payload: dict[str, object]) -> dict[str, ob
 
     action_id = payload.get("action_id")
     request_id = _build_request_id(draft, action_id)
-    requester_user_id = int(payload.get("requester_user_id") or 999)
-    department_id = (
-        int(payload["department_id"]) if payload.get("department_id") is not None else None
-    )
+    requester_user_id, requested_by, department_id = _resolve_trusted_requester_context(payload)
     draft_model = ProcurementRequestDraft.model_validate(draft)
     compliance_check_results = evaluate_procurement_compliance(
         draft_model,
@@ -100,7 +97,7 @@ def build_procurement_request_result(payload: dict[str, object]) -> dict[str, ob
         request_id=request_id,
         draft=draft,
         requester_user_id=requester_user_id,
-        requested_by=str(payload.get("requested_by") or draft.get("requested_by")),
+        requested_by=requested_by,
         department_id=department_id,
         approval_chain=approval_chain,
         compliance_results=compliance_results,
@@ -187,11 +184,13 @@ def _validate_approval_chain(
                 "Procurement request requires an independent approver before confirmation"
             )
 
-        validated_step = dict(raw_step)
-        validated_step["role"] = normalized_role
-        validated_step["approver_id"] = approver_id
-        validated_step["approver_name"] = str(approver_name).strip()
-        validated_steps.append(validated_step)
+        validated_steps.append(
+            {
+                "role": normalized_role,
+                "approver_id": approver_id,
+                "approver_name": str(approver_name).strip(),
+            }
+        )
 
     actual_roles = [str(step["role"]) for step in validated_steps]
     duplicate_roles = [role for role in expected_roles if actual_roles.count(role) > 1]
@@ -214,6 +213,7 @@ def _validate_approval_chain(
         )
 
     actual_by_role = {str(step["role"]): step for step in validated_steps}
+    canonical_steps = []
     for role, expected_step in expected_by_role.items():
         actual_step = actual_by_role[role]
         if (
@@ -226,13 +226,41 @@ def _validate_approval_chain(
                 "Procurement request requires a trusted approver before confirmation: " + role
             )
 
-    return validated_steps
+        canonical_steps.append(
+            {
+                "role": role,
+                "reason": expected_step.reason,
+                "approver_id": expected_step.approver_id,
+                "approver_name": expected_step.approver_name,
+            }
+        )
+
+    return canonical_steps
+
+
+def _resolve_trusted_requester_context(payload: dict[str, object]) -> tuple[int, str, int | None]:
+    requester_user_id = _coerce_positive_int(payload.get("created_by"))
+    if requester_user_id is None:
+        raise ValueError("Procurement action requires a trusted requester before confirmation")
+
+    requester = get_demo_user_by_id(requester_user_id)
+    if requester is None:
+        return requester_user_id, f"User {requester_user_id}", None
+
+    department_id = requester.get("department_id")
+    return (
+        requester_user_id,
+        str(requester["display_name"]),
+        int(department_id) if department_id is not None else None,
+    )
 
 
 def _as_dict_list(value: object) -> list[dict[str, object]]:
     if not isinstance(value, list):
-        return []
-    return [dict(item) for item in value if isinstance(item, dict)]
+        raise ValueError("Procurement request approval chain must be a list")
+    if not all(isinstance(item, dict) for item in value):
+        raise ValueError("Procurement request approval chain must contain objects")
+    return [dict(item) for item in value]
 
 
 def _has_non_empty_string(value: object) -> bool:

@@ -1,6 +1,23 @@
 import { GitBranch, ShieldCheck } from 'lucide-react'
 import type { AgentTraceStep, AuditEvent } from '@/lib/types'
 
+function formatAuditPayload(event: AuditEvent): string {
+  if (typeof event.payload.step_count === 'number') {
+    return `${event.payload.step_count} steps recorded`
+  }
+
+  const parts = [
+    typeof event.payload.status === 'string' ? event.payload.status : null,
+    typeof event.payload.reason === 'string' ? event.payload.reason : null,
+    typeof event.payload.action_id === 'string' ? event.payload.action_id : null,
+    event.actor_id !== null && event.actor_id !== undefined
+      ? `actor ${event.actor_id}`
+      : null,
+  ].filter(Boolean)
+
+  return parts.length > 0 ? parts.join(' / ') : 'event recorded'
+}
+
 export function TracePanel({
   steps,
   auditEvents = [],
@@ -40,7 +57,7 @@ export function TracePanel({
             {auditEvents.map((event) => (
               <div className="audit-event" key={`${event.event_type}-${event.created_at}`}>
                 <strong>{event.event_type}</strong>
-                <span>{event.payload.step_count ?? 0} steps recorded</span>
+                <span>{formatAuditPayload(event)}</span>
               </div>
             ))}
           </div>

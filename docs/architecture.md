@@ -46,7 +46,7 @@ confirmed safely, the confirmation API returns a persisted `blocked` action with
 
 ## Agent Flow
 
-`AgentService` separates three concerns:
+`AgentService` separates four concerns:
 
 1. Safety: unsafe self-approval requests are rejected before retrieval or action proposal.
 2. Knowledge: policy answers are returned with citations.

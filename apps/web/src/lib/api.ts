@@ -29,6 +29,7 @@ const traceStepSchema = z
 const auditEventSchema = z.object({
   session_id: z.string(),
   event_type: z.string(),
+  actor_id: z.number().nullable().optional(),
   payload: z.record(z.unknown()),
   created_at: z.string(),
 })
@@ -137,11 +138,13 @@ const auditSessionEventsSchema = z.object({
   events: z.array(auditEventSchema),
 })
 
+const DEMO_USER_ID = 1
+
 export async function sendAgentMessage(message: string): Promise<AgentResponse> {
   const response = await fetch('/api/agent/message', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ session_id: 'demo-session', user_id: 1, message }),
+    body: JSON.stringify({ session_id: 'demo-session', user_id: DEMO_USER_ID, message }),
   })
 
   if (!response.ok) {
@@ -237,6 +240,8 @@ async function mutateAgentAction(
     `/api/agent/actions/${encodeURIComponent(actionId)}/${operation}`,
     {
       method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ user_id: DEMO_USER_ID }),
     },
   )
 

@@ -64,7 +64,11 @@ def _execute_todo(action: dict[str, object]) -> dict[str, object]:
 def _execute_procurement_request(action: dict[str, object]) -> dict[str, object]:
     payload = _action_payload(action)
     return build_procurement_request_result(
-        {**payload, "action_id": action["action_id"]}
+        {
+            **payload,
+            "action_id": action["action_id"],
+            "created_by": action.get("created_by"),
+        }
     )
 
 

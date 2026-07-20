@@ -18,9 +18,7 @@ DEMO_SEED_CASES = [
 
 
 def seed_demo_workspace() -> dict[str, object]:
-    existing_session_ids = {
-        str(workflow["session_id"]) for workflow in list_workflows()
-    }
+    existing_session_ids = {str(workflow["session_id"]) for workflow in list_workflows()}
     seeded_workflows = []
 
     for demo_case in DEMO_SEED_CASES:
@@ -35,7 +33,7 @@ def seed_demo_workspace() -> dict[str, object]:
             workflow_type="procurement_request",
         )
         if demo_case["confirm"]:
-            confirm_action(str(result.proposed_actions[0]["action_id"]))
+            confirm_action(str(result.proposed_actions[0]["action_id"]), actor_id=1)
         seeded_workflows.append(result.workflow_id)
 
     return {

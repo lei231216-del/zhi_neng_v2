@@ -1,5 +1,6 @@
 from itertools import count
 
+import pytest
 from app.core.database import reset_database
 from app.repositories.actions import get_action_by_action_id
 from app.services import action_service
@@ -29,6 +30,7 @@ def test_register_proposed_actions_persists_action():
                 "requires_confirmation": True,
             }
         ],
+        created_by=1,
     )
 
     stored_action = get_action_by_action_id(actions[0]["action_id"])
@@ -54,9 +56,10 @@ def test_confirm_action_updates_persisted_status_and_result():
                 "requires_confirmation": True,
             }
         ],
+        created_by=1,
     )
 
-    confirmed_action = confirm_action(actions[0]["action_id"])
+    confirmed_action = confirm_action(actions[0]["action_id"], actor_id=1)
     stored_action = get_action_by_action_id(actions[0]["action_id"])
 
     assert confirmed_action["status"] == "executed"
@@ -70,6 +73,28 @@ def test_confirm_action_updates_persisted_status_and_result():
     assert approval.id == stored_action.execution_result["id"]
     assert approval.requester_id == 1
     assert approval.approver_id is not None
+
+
+def test_confirm_action_rejects_actor_who_did_not_create_action():
+    actions = register_proposed_actions(
+        session_id="persist-action-owner",
+        actions=[
+            {
+                "action_type": "create_todo",
+                "summary": "提醒主管审批病假申请",
+                "payload": {
+                    "title": "审批 Alice Zhang 的病假申请",
+                    "description": "请确认病假时间和原因后完成审批。",
+                    "assignee_name": "Bob Li",
+                },
+                "requires_confirmation": True,
+            }
+        ],
+        created_by=1,
+    )
+
+    with pytest.raises(PermissionError, match="creator"):
+        confirm_action(actions[0]["action_id"], actor_id=2)
 
 
 def test_register_proposed_actions_skips_existing_id_after_process_restart(monkeypatch):

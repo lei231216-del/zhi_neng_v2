@@ -39,6 +39,7 @@ export type AgentTraceStep = {
 export type AuditEvent = {
   session_id: string
   event_type: string
+  actor_id?: number | null
   payload: {
     step_count?: number
     steps?: AgentTraceStep[]

@@ -84,7 +84,7 @@ class WorkflowAnalysisService:
             {"step": "propose_actions", "status": "success", "count": len(proposed_actions)},
             {"step": "persist_workflow", "status": "success", "count": 1},
         ]
-        audit_events = [build_trace_event(session_id, trace)]
+        audit_events = [build_trace_event(session_id, trace, actor_id=user_id)]
         result = WorkflowAnalysisResult(
             workflow_id=workflow_id,
             workflow_type=analyzed_workflow_type,
@@ -137,9 +137,7 @@ def _has_procurement_action_intent(message: str) -> bool:
         return False
 
     has_request_shape = _has_procurement_request_shape(message)
-    if _is_policy_question(message) and not _has_explicit_procurement_execution_intent(
-        message
-    ):
+    if _is_policy_question(message) and not _has_explicit_procurement_execution_intent(message):
         return False
 
     has_action_intent = any(
@@ -195,9 +193,7 @@ def _has_procurement_request_shape(message: str) -> bool:
     if re.search(r"(?:采购|购买|买)\s*\d+(?:\.\d+)?\s*[台个件套部批]?", message):
         return True
 
-    return bool(
-        re.search(r"(?:采购|购买|买).*(?:预算|金额)\s*\d+(?:\.\d+)?\s*(?:万|元)?", message)
-    )
+    return bool(re.search(r"(?:采购|购买|买).*(?:预算|金额)\s*\d+(?:\.\d+)?\s*(?:万|元)?", message))
 
 
 def _is_policy_question(message: str) -> bool:
@@ -222,6 +218,4 @@ def _resolve_requester(user_id: int) -> tuple[str, int | None]:
         return f"User {user_id}", None
 
     department_id = user["department_id"]
-    return str(user["display_name"]), (
-        int(department_id) if department_id is not None else None
-    )
+    return str(user["display_name"]), (int(department_id) if department_id is not None else None)

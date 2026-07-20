@@ -15,6 +15,10 @@ class AgentMessageRequest(BaseModel):
     message: str
 
 
+class AgentActionMutationRequest(BaseModel):
+    user_id: int
+
+
 @router.post("/message")
 def agent_message(request: AgentMessageRequest) -> dict[str, object]:
     return AgentService().handle_message(request.session_id, request.user_id, request.message)
@@ -26,20 +30,30 @@ def list_agent_tools() -> list[dict[str, object]]:
 
 
 @router.post("/actions/{action_id}/confirm")
-def confirm_agent_action(action_id: str) -> dict[str, object]:
+def confirm_agent_action(
+    action_id: str,
+    request: AgentActionMutationRequest,
+) -> dict[str, object]:
     try:
-        return confirm_action(action_id)
+        return confirm_action(action_id, actor_id=request.user_id)
     except KeyError as exc:
         raise HTTPException(status_code=404, detail="Action not found") from exc
+    except PermissionError as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from exc
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
 @router.post("/actions/{action_id}/reject")
-def reject_agent_action(action_id: str) -> dict[str, object]:
+def reject_agent_action(
+    action_id: str,
+    request: AgentActionMutationRequest,
+) -> dict[str, object]:
     try:
-        return reject_action(action_id)
+        return reject_action(action_id, actor_id=request.user_id)
     except KeyError as exc:
         raise HTTPException(status_code=404, detail="Action not found") from exc
+    except PermissionError as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from exc
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc

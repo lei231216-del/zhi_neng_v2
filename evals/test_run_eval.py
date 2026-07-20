@@ -175,6 +175,95 @@ def test_evaluate_workflow_expectations_requires_expected_approver_identity():
     assert result["wrong_approver_roles"] == ["department_manager"]
 
 
+def test_evaluate_workflow_expectations_rejects_extra_approval_roles():
+    result = evaluate_workflow_expectations(
+        case={
+            "expected_workflow_type": "procurement_request",
+            "expected_approval_roles": ["department_manager"],
+        },
+        body={
+            "workflow_type": "procurement_request",
+            "approval_chain": [
+                {"role": "department_manager"},
+                {"role": "finance_reviewer"},
+            ],
+            "compliance_results": [],
+        },
+    )
+
+    assert result["ok"] is False
+    assert result["unexpected_approval_roles"] == ["finance_reviewer"]
+
+
+def test_evaluate_workflow_expectations_rejects_reordered_approval_roles():
+    result = evaluate_workflow_expectations(
+        case={
+            "expected_workflow_type": "procurement_request",
+            "expected_approval_roles": [
+                "department_manager",
+                "finance_reviewer",
+                "procurement_reviewer",
+            ],
+        },
+        body={
+            "workflow_type": "procurement_request",
+            "approval_chain": [
+                {"role": "finance_reviewer"},
+                {"role": "department_manager"},
+                {"role": "procurement_reviewer"},
+            ],
+            "compliance_results": [],
+        },
+    )
+
+    assert result["ok"] is False
+    assert result["approval_role_order_ok"] is False
+
+
+def test_evaluate_workflow_expectations_rejects_unexpected_compliance_rules():
+    result = evaluate_workflow_expectations(
+        case={
+            "expected_workflow_type": "procurement_request",
+            "expected_approval_roles": ["department_manager"],
+            "expected_compliance_rule_ids": ["procurement.amount_threshold"],
+        },
+        body={
+            "workflow_type": "procurement_request",
+            "approval_chain": [{"role": "department_manager"}],
+            "compliance_results": [
+                {"rule_id": "procurement.amount_threshold"},
+                {"rule_id": "procurement.it_equipment_review"},
+            ],
+        },
+    )
+
+    assert result["ok"] is False
+    assert result["unexpected_compliance_rule_ids"] == [
+        "procurement.it_equipment_review"
+    ]
+
+
+def test_evaluate_workflow_expectations_rejects_duplicate_compliance_rules():
+    result = evaluate_workflow_expectations(
+        case={
+            "expected_workflow_type": "procurement_request",
+            "expected_approval_roles": ["department_manager"],
+            "expected_compliance_rule_ids": ["procurement.amount_threshold"],
+        },
+        body={
+            "workflow_type": "procurement_request",
+            "approval_chain": [{"role": "department_manager"}],
+            "compliance_results": [
+                {"rule_id": "procurement.amount_threshold"},
+                {"rule_id": "procurement.amount_threshold"},
+            ],
+        },
+    )
+
+    assert result["ok"] is False
+    assert result["compliance_rule_order_ok"] is False
+
+
 def test_evaluate_action_lifecycle_accepts_blocked_confirmation(monkeypatch):
     calls = []
 
@@ -199,8 +288,43 @@ def test_evaluate_action_lifecycle_accepts_blocked_confirmation(monkeypatch):
     )
 
     assert calls[0]["url"].endswith("/agent/actions/blocked-action-1/confirm")
+    assert calls[0]["json"] == {"user_id": 1}
     assert result["ok"] is True
     assert result["status"] == "blocked"
+
+
+def test_evaluate_action_lifecycle_confirms_every_proposed_action(monkeypatch):
+    calls = []
+
+    def fake_post(url: str, **kwargs):
+        calls.append({"url": url, "json": kwargs.get("json")})
+        return FakeResponse(
+            {
+                "status": "executed",
+                "execution_result": {"status": "created"},
+                "audit_event": {"event_type": "action_executed"},
+            }
+        )
+
+    monkeypatch.setattr(run_eval.httpx, "post", fake_post)
+
+    result = evaluate_action_lifecycle(
+        {"expected_confirm_status": "executed"},
+        {
+            "proposed_actions": [
+                {"action_id": "leave-action-1"},
+                {"action_id": "todo-action-2"},
+            ]
+        },
+    )
+
+    assert result["ok"] is True
+    assert result["status"] == ["executed", "executed"]
+    assert [call["url"].rsplit("/", 2)[-2] for call in calls] == [
+        "leave-action-1",
+        "todo-action-2",
+    ]
+    assert all(call["json"] == {"user_id": 1} for call in calls)
 
 
 def test_evaluate_case_uses_case_api_path_for_workflow(monkeypatch):

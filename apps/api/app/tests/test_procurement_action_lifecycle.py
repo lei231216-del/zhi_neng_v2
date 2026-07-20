@@ -128,11 +128,24 @@ def _replace_persisted_approval_chain(
         session.commit()
 
 
+def _replace_persisted_payload_fields(
+    action_id: str,
+    fields: dict[str, object],
+) -> None:
+    with Session(engine) as session:
+        action = session.exec(select(AgentAction).where(AgentAction.action_id == action_id)).one()
+        payload = dict(action.payload)
+        payload.update(fields)
+        action.payload = payload
+        session.add(action)
+        session.commit()
+
+
 def _assert_confirmation_is_blocked(
     action_id: str,
     expected_message: str = "vendor and quote",
 ) -> dict[str, object]:
-    result = confirm_action(action_id)
+    result = confirm_action(action_id, actor_id=1)
 
     assert result["status"] == "blocked"
     assert result["execution_result"]["status"] == "blocked"
@@ -158,7 +171,7 @@ def test_ready_procurement_action_executes_to_submitted_for_approval() -> None:
     draft = _ready_draft()
     actions = _build_action(draft)
 
-    result = confirm_action(actions[0]["action_id"])
+    result = confirm_action(actions[0]["action_id"], actor_id=1)
 
     assert result["status"] == "executed"
     execution_result = result["execution_result"]
@@ -177,6 +190,33 @@ def test_ready_procurement_action_executes_to_submitted_for_approval() -> None:
 
     assert procurement_request.request_id == execution_result["request_id"]
     assert procurement_request.status == "submitted_for_approval"
+
+
+def test_procurement_confirmation_uses_action_creator_not_tampered_requester_payload() -> None:
+    draft = _ready_draft(item_name="Office Chairs", estimated_amount=8000)
+    actions = _build_action(draft)
+    action_id = actions[0]["action_id"]
+    _replace_persisted_payload_fields(
+        action_id,
+        {
+            "requester_user_id": 2,
+            "requested_by": "Bob Li",
+            "department_id": 2,
+        },
+    )
+
+    result = confirm_action(action_id, actor_id=1)
+
+    assert result["status"] == "executed"
+    execution_result = result["execution_result"]
+    assert execution_result["requester_user_id"] == 1
+    assert execution_result["requested_by"] == "Alice Zhang"
+    assert execution_result["department_id"] == 1
+    with Session(engine) as session:
+        procurement_request = session.exec(select(ProcurementRequest)).one()
+    assert procurement_request.requester_user_id == 1
+    assert procurement_request.requested_by == "Alice Zhang"
+    assert procurement_request.department_id == 1
 
 
 def test_procurement_request_id_is_unique_per_action() -> None:
@@ -201,8 +241,8 @@ def test_procurement_request_id_is_unique_per_action() -> None:
         )
     )
 
-    first_result = confirm_action(first_actions[0]["action_id"])
-    second_result = confirm_action(second_actions[0]["action_id"])
+    first_result = confirm_action(first_actions[0]["action_id"], actor_id=1)
+    second_result = confirm_action(second_actions[0]["action_id"], actor_id=1)
 
     assert (
         first_result["execution_result"]["request_id"]

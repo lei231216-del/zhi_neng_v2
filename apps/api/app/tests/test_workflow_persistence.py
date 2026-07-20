@@ -33,11 +33,9 @@ def test_procurement_analysis_is_persisted_and_replayable() -> None:
     assert detail["workflow_type"] == "procurement_request"
     assert detail["draft"]["item_name"] == "MacBook Pro"
     assert detail["approval_chain"][-1]["role"] == "general_manager"
-    assert detail["proposed_action_ids"] == [
-        analyzed["proposed_actions"][0]["action_id"]
-    ]
-    assert detail["proposed_actions"][0]["action_id"] == (
-        analyzed["proposed_actions"][0]["action_id"]
+    assert detail["proposed_action_ids"] == [analyzed["proposed_actions"][0]["action_id"]]
+    assert (
+        detail["proposed_actions"][0]["action_id"] == (analyzed["proposed_actions"][0]["action_id"])
     )
     assert detail["proposed_actions"][0]["status"] == "proposed"
     assert detail["trace"][-1]["step"] == "persist_workflow"
@@ -77,7 +75,7 @@ def test_rejecting_linked_action_updates_workflow_status() -> None:
     analyzed = analyze_response.json()
     action_id = analyzed["proposed_actions"][0]["action_id"]
 
-    reject_response = client.post(f"/agent/actions/{action_id}/reject")
+    reject_response = client.post(f"/agent/actions/{action_id}/reject", json={"user_id": 1})
     detail_response = client.get(f"/workflows/{analyzed['workflow_id']}")
 
     assert reject_response.status_code == 200
@@ -98,7 +96,10 @@ def test_executing_linked_action_updates_workflow_status() -> None:
     analyzed = analyze_response.json()
     action_id = analyzed["proposed_actions"][0]["action_id"]
 
-    confirm_response = client.post(f"/agent/actions/{action_id}/confirm")
+    confirm_response = client.post(
+        f"/agent/actions/{action_id}/confirm",
+        json={"user_id": 1},
+    )
     detail_response = client.get(f"/workflows/{analyzed['workflow_id']}")
 
     assert confirm_response.status_code == 200
@@ -119,7 +120,10 @@ def test_blocked_procurement_confirmation_updates_workflow_status() -> None:
     analyzed = analyze_response.json()
     action_id = analyzed["proposed_actions"][0]["action_id"]
 
-    confirm_response = client.post(f"/agent/actions/{action_id}/confirm")
+    confirm_response = client.post(
+        f"/agent/actions/{action_id}/confirm",
+        json={"user_id": 1},
+    )
     detail_response = client.get(f"/workflows/{analyzed['workflow_id']}")
 
     assert confirm_response.status_code == 200
@@ -130,9 +134,8 @@ def test_blocked_procurement_confirmation_updates_workflow_status() -> None:
     assert detail_response.status_code == 200
     assert detail_response.json()["status"] == "blocked"
     assert detail_response.json()["proposed_actions"][0]["status"] == "blocked"
-    assert detail_response.json()["proposed_actions"][0]["execution_result"][
-        "status"
-    ] == "blocked"
-    assert "vendor and quote" in detail_response.json()["proposed_actions"][0][
-        "execution_result"
-    ]["reason"]
+    assert detail_response.json()["proposed_actions"][0]["execution_result"]["status"] == "blocked"
+    assert (
+        "vendor and quote"
+        in detail_response.json()["proposed_actions"][0]["execution_result"]["reason"]
+    )

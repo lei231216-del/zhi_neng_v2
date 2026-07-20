@@ -31,7 +31,8 @@ confirmation, and evaluation.
 
 - Backend: FastAPI, SQLModel, Pydantic, pytest, ruff
 - Agent and knowledge layer: LlamaIndex Core, deterministic local retrieval, citation DTOs
-- Data infrastructure: SQLite by default, PostgreSQL + pgvector and Redis via Docker Compose
+- Data infrastructure: SQLite by default; PostgreSQL + pgvector and Redis are available
+  Docker Compose infrastructure for the next retrieval-persistence upgrade
 - Frontend: Next.js, React, TypeScript, Zod, lucide-react
 - Evaluation: JSONL cases plus a repeatable Python runner
 
@@ -93,13 +94,21 @@ npm run lint
 npm run build
 
 cd ../..
-apps/api/.venv/bin/python evals/run_eval.py
+# Terminal A
+cd apps/api
+DATABASE_URL=sqlite:///./eval_office_agent.db .venv/bin/uvicorn app.main:app --host 127.0.0.1 --port 8002
+
+# Terminal B
+cd /path/to/zhi_neng_v2
+OFFICE_AGENT_BASE_URL=http://127.0.0.1:8002 apps/api/.venv/bin/python evals/run_eval.py
 ```
 
 The eval runner currently expects 8/8 cases. Procurement cases include both confirmation outcomes:
 ready low/mid-value procurement confirms to `executed`, while missing-materials procurement
 confirms to `blocked` with `action_blocked` audit output and blocked workflow replay. The runner
-exits non-zero if any case fails, so it can be used as a regression gate.
+confirms every proposed side-effect action, checks exact approval-role and compliance-rule lists,
+and exits non-zero if any case fails, so it can be used as a regression gate. Use the separate
+`eval_office_agent.db` database above to keep eval writes out of the normal demo database.
 
 ## Demo Requests
 

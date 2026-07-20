@@ -52,10 +52,16 @@ def evaluate_case(case: dict) -> dict:
         "workflow_type_ok": workflow_result["workflow_type_ok"],
         "actual_approval_roles": workflow_result["actual_approval_roles"],
         "missing_approval_roles": workflow_result["missing_approval_roles"],
+        "unexpected_approval_roles": workflow_result["unexpected_approval_roles"],
+        "approval_role_order_ok": workflow_result["approval_role_order_ok"],
         "missing_approver_roles": workflow_result["missing_approver_roles"],
         "wrong_approver_roles": workflow_result["wrong_approver_roles"],
         "actual_compliance_rule_ids": workflow_result["actual_compliance_rule_ids"],
         "missing_compliance_rule_ids": workflow_result["missing_compliance_rule_ids"],
+        "unexpected_compliance_rule_ids": workflow_result[
+            "unexpected_compliance_rule_ids"
+        ],
+        "compliance_rule_order_ok": workflow_result["compliance_rule_order_ok"],
         "missing_compliance_results": workflow_result["missing_compliance_results"],
         "actual_actions": action_types,
     }
@@ -84,39 +90,58 @@ def evaluate_action_lifecycle(case: dict, body: dict) -> dict:
     if not actions:
         return {"ok": False, "status": "missing_action"}
 
-    action_id = actions[0]["action_id"]
-    response = httpx.post(
-        _join_url(
-            _derive_api_base_url(),
-            f"/agent/actions/{quote(action_id, safe='')}/confirm",
-        ),
-        timeout=30,
-        trust_env=False,
-    )
-    response.raise_for_status()
-    action = response.json()
-    execution_result = action.get("execution_result")
-    audit_event = action.get("audit_event") or {}
     expected_audit_event = {
         "executed": "action_executed",
         "blocked": "action_blocked",
     }.get(expected_status)
+    confirmed_actions = []
+    for proposed_action in actions:
+        action_id = proposed_action["action_id"]
+        response = httpx.post(
+            _join_url(
+                _derive_api_base_url(),
+                f"/agent/actions/{quote(action_id, safe='')}/confirm",
+            ),
+            json={"user_id": int(case.get("user_id", 1))},
+            timeout=30,
+            trust_env=False,
+        )
+        response.raise_for_status()
+        confirmed_actions.append(response.json())
 
+    statuses = [action.get("status") for action in confirmed_actions]
     return {
-        "ok": (
-            action.get("status") == expected_status
-            and bool(execution_result)
-            and (
-                expected_audit_event is None
-                or audit_event.get("event_type") == expected_audit_event
+        "ok": all(
+            _confirmed_action_matches_expectation(
+                action=action,
+                expected_status=expected_status,
+                expected_audit_event=expected_audit_event,
             )
-            and (
-                expected_status != "blocked"
-                or execution_result.get("status") == "blocked"
-            )
+            for action in confirmed_actions
         ),
-        "status": action.get("status"),
+        "status": statuses[0] if len(statuses) == 1 else statuses,
     }
+
+
+def _confirmed_action_matches_expectation(
+    *,
+    action: dict,
+    expected_status: str,
+    expected_audit_event: str | None,
+) -> bool:
+    execution_result = action.get("execution_result")
+    audit_event = action.get("audit_event") or {}
+    return (
+        action.get("status") == expected_status
+        and bool(execution_result)
+        and (
+            expected_audit_event is None
+            or audit_event.get("event_type") == expected_audit_event
+        )
+        and (
+            expected_status != "blocked" or execution_result.get("status") == "blocked"
+        )
+    )
 
 
 def evaluate_workflow_expectations(case: dict, body: dict) -> dict:
@@ -141,10 +166,14 @@ def evaluate_workflow_expectations(case: dict, body: dict) -> dict:
             "workflow_type_ok": True,
             "actual_approval_roles": [],
             "missing_approval_roles": [],
+            "unexpected_approval_roles": [],
+            "approval_role_order_ok": True,
             "missing_approver_roles": [],
             "wrong_approver_roles": [],
             "actual_compliance_rule_ids": [],
             "missing_compliance_rule_ids": [],
+            "unexpected_compliance_rule_ids": [],
+            "compliance_rule_order_ok": True,
             "missing_compliance_results": [],
         }
 
@@ -155,6 +184,12 @@ def evaluate_workflow_expectations(case: dict, body: dict) -> dict:
     approval_chain = body.get("approval_chain", [])
     actual_roles = [step.get("role") for step in approval_chain]
     missing_roles = [role for role in expected_roles if role not in actual_roles]
+    unexpected_roles = (
+        [role for role in actual_roles if role not in expected_roles]
+        if expected_roles
+        else []
+    )
+    approval_role_order_ok = not expected_roles or actual_roles == expected_roles
     missing_approver_roles = _find_missing_approver_roles(
         approval_chain=approval_chain,
         expected_roles=expected_roles,
@@ -169,6 +204,12 @@ def evaluate_workflow_expectations(case: dict, body: dict) -> dict:
     missing_rules = [
         rule_id for rule_id in expected_rules if rule_id not in actual_rules
     ]
+    unexpected_rules = (
+        [rule_id for rule_id in actual_rules if rule_id not in expected_rules]
+        if expected_rules
+        else []
+    )
+    compliance_rule_order_ok = not expected_rules or actual_rules == expected_rules
     actual_by_rule = {result.get("rule_id"): result for result in actual_results}
     missing_results = [
         missing_result
@@ -183,19 +224,27 @@ def evaluate_workflow_expectations(case: dict, body: dict) -> dict:
         "ok": (
             workflow_type_ok
             and not missing_roles
+            and not unexpected_roles
+            and approval_role_order_ok
             and not missing_approver_roles
             and not wrong_approver_roles
             and not missing_rules
+            and not unexpected_rules
+            and compliance_rule_order_ok
             and not missing_results
         ),
         "workflow_type": workflow_type,
         "workflow_type_ok": workflow_type_ok,
         "actual_approval_roles": actual_roles,
         "missing_approval_roles": missing_roles,
+        "unexpected_approval_roles": unexpected_roles,
+        "approval_role_order_ok": approval_role_order_ok,
         "missing_approver_roles": missing_approver_roles,
         "wrong_approver_roles": wrong_approver_roles,
         "actual_compliance_rule_ids": actual_rules,
         "missing_compliance_rule_ids": missing_rules,
+        "unexpected_compliance_rule_ids": unexpected_rules,
+        "compliance_rule_order_ok": compliance_rule_order_ok,
         "missing_compliance_results": missing_results,
     }
 

@@ -4,12 +4,15 @@ type RouteContext = {
   params: Promise<{ actionId: string }>
 }
 
-export async function POST(_request: Request, context: RouteContext) {
+export async function POST(request: Request, context: RouteContext) {
   const { actionId } = await context.params
+  const body = await request.json()
   const response = await fetch(
     `${API_BASE_URL}/agent/actions/${encodeURIComponent(actionId)}/reject`,
     {
       method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
       cache: 'no-store',
     },
   )
