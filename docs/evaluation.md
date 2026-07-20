@@ -60,6 +60,9 @@ Expected summary:
 }
 ```
 
+If any case fails, `evals/run_eval.py` exits with status code `1` after printing the full JSON
+report. This lets the suite act as a CI/regression gate instead of a passive scorecard.
+
 Each result includes `citation_ok`, `actions_ok`, `document_ok`, `lifecycle_ok`, `workflow_ok`,
 and `workflow_replay_ok`. The lifecycle check is enabled per case with `expected_confirm_status`.
 For `expected_confirm_status=executed`, the runner expects an execution result and

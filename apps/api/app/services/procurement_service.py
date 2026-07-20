@@ -10,6 +10,10 @@ from app.domain.procurement import (
     ProcurementRequestDraft,
 )
 from app.repositories.users import ensure_demo_user_exists
+from app.services.procurement_compliance import (
+    evaluate_procurement_compliance,
+    plan_procurement_approval_chain,
+)
 
 CORE_CONFIRMATION_FIELDS = [
     "item_name",
@@ -72,11 +76,26 @@ def build_procurement_request_result(payload: dict[str, object]) -> dict[str, ob
     department_id = (
         int(payload["department_id"]) if payload.get("department_id") is not None else None
     )
+    draft_model = ProcurementRequestDraft.model_validate(draft)
+    compliance_check_results = evaluate_procurement_compliance(
+        draft_model,
+        requester_user_id=requester_user_id,
+        department_id=department_id,
+    )
+    expected_approval_chain = plan_procurement_approval_chain(
+        draft_model,
+        compliance_check_results,
+        requester_user_id=requester_user_id,
+        department_id=department_id,
+    )
     approval_chain = _validate_approval_chain(
         payload.get("approval_chain", []),
         requester_user_id=requester_user_id,
+        expected_approval_chain=expected_approval_chain,
     )
-    compliance_results = _as_dict_list(payload.get("compliance_results", []))
+    compliance_results = [
+        compliance_result.model_dump() for compliance_result in compliance_check_results
+    ]
     request = _create_procurement_request(
         request_id=request_id,
         draft=draft,
@@ -114,9 +133,7 @@ def _create_procurement_request(
     create_db_and_tables()
     ensure_demo_user_exists(requester_user_id)
     approver_ids = [
-        int(step["approver_id"])
-        for step in approval_chain
-        if step.get("approver_id") is not None
+        int(step["approver_id"]) for step in approval_chain if step.get("approver_id") is not None
     ]
     for approver_id in approver_ids:
         ensure_demo_user_exists(approver_id)
@@ -146,13 +163,14 @@ def _create_procurement_request(
 def _validate_approval_chain(
     approval_chain: object,
     requester_user_id: int,
+    expected_approval_chain: list[ApprovalStep],
 ) -> list[dict[str, object]]:
     steps = _as_dict_list(approval_chain)
     if not steps:
-        raise ValueError(
-            "Procurement request requires an approval chain before confirmation"
-        )
+        raise ValueError("Procurement request requires an approval chain before confirmation")
 
+    expected_by_role = {str(step.role): step for step in expected_approval_chain}
+    expected_roles = list(expected_by_role.keys())
     validated_steps = []
     for raw_step in steps:
         role = raw_step.get("role")
@@ -161,19 +179,52 @@ def _validate_approval_chain(
 
         if not _has_non_empty_string(role):
             raise ValueError("Procurement request approval chain requires valid roles")
+        normalized_role = str(role).strip()
         if approver_id is None or not _has_non_empty_string(approver_name):
-            raise ValueError(
-                "Procurement request approval chain requires a concrete approver"
-            )
+            raise ValueError("Procurement request approval chain requires a concrete approver")
         if approver_id == requester_user_id:
             raise ValueError(
                 "Procurement request requires an independent approver before confirmation"
             )
 
         validated_step = dict(raw_step)
+        validated_step["role"] = normalized_role
         validated_step["approver_id"] = approver_id
         validated_step["approver_name"] = str(approver_name).strip()
         validated_steps.append(validated_step)
+
+    actual_roles = [str(step["role"]) for step in validated_steps]
+    duplicate_roles = [role for role in expected_roles if actual_roles.count(role) > 1]
+    if duplicate_roles:
+        raise ValueError(
+            "Procurement request requires unique approval roles before confirmation; "
+            "duplicate approval roles: " + ", ".join(duplicate_roles)
+        )
+    if actual_roles != expected_roles:
+        missing_roles = [role for role in expected_roles if role not in actual_roles]
+        unexpected_roles = [role for role in actual_roles if role not in expected_by_role]
+        if missing_roles or unexpected_roles:
+            problem_roles = missing_roles + unexpected_roles
+            raise ValueError(
+                "Procurement request requires required approval roles before confirmation: "
+                + ", ".join(problem_roles)
+            )
+        raise ValueError(
+            "Procurement request requires approval roles match expected order before confirmation"
+        )
+
+    actual_by_role = {str(step["role"]): step for step in validated_steps}
+    for role, expected_step in expected_by_role.items():
+        actual_step = actual_by_role[role]
+        if (
+            expected_step.approver_id is None
+            or expected_step.approver_name is None
+            or actual_step["approver_id"] != expected_step.approver_id
+            or actual_step["approver_name"] != expected_step.approver_name
+        ):
+            raise ValueError(
+                "Procurement request requires a trusted approver before confirmation: " + role
+            )
 
     return validated_steps
 

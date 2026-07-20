@@ -36,9 +36,10 @@ FastAPI owns the product-facing API surface:
 
 The backend keeps business services deterministic and testable. The Agent layer does not directly
 mutate business state inside `/agent/message`; it registers proposed actions that require a
-separate confirmation call. Action records, audit events, and knowledge document metadata are
-persisted through SQLModel repositories. Confirmed business actions create real demo-domain rows
-for approvals, todos, and procurement requests instead of returning frontend-only state.
+separate confirmation call. Action records, audit events, and current-run knowledge document
+metadata are persisted through SQLModel repositories. Confirmed business actions create real
+demo-domain rows for approvals, todos, and procurement requests instead of returning frontend-only
+state.
 Business safety gates are also part of the lifecycle contract: when a proposed action cannot be
 confirmed safely, the confirmation API returns a persisted `blocked` action with an
 `action_blocked` audit event instead of treating the gate as an unmodeled frontend error.
@@ -64,12 +65,14 @@ The RAG service exposes a stable citation contract:
 question -> answer + citations[]
 ```
 
-Under the hood, `KnowledgeBaseService` owns seed documents, ingested text documents, persisted
+Under the hood, `KnowledgeBaseService` owns seed documents, current-run ingested text documents,
 document metadata, and LlamaIndex rebuilds. The local implementation builds a LlamaIndex
-`VectorStoreIndex` from employee handbook chunks plus uploaded policy chunks stored in SQLModel.
-It uses deterministic local embedding and LLM stubs so tests and demos do not depend on external
-model calls. A light lexical rerank keeps Chinese policy-section selection stable for interview
-demos while preserving the LlamaIndex retrieval boundary.
+`VectorStoreIndex` from employee handbook chunks plus uploaded policy chunks stored in SQLModel
+during the active demo run. On service startup the local knowledge base resets to seed documents
+to keep demos deterministic; long-lived cross-restart retrieval persistence is intentionally left
+to the pgvector upgrade path. It uses deterministic local embedding and LLM stubs so tests and
+demos do not depend on external model calls. A light lexical rerank keeps Chinese policy-section
+selection stable for interview demos while preserving the LlamaIndex retrieval boundary.
 
 The current default database is SQLite for local reliability. PostgreSQL is available through
 `DATABASE_URL`. The next production upgrade path is to replace the local in-memory LlamaIndex
@@ -100,8 +103,9 @@ Workflow instances persist the replay surface for interviews and debugging:
 
 When a linked action is confirmed, rejected, or blocked by a safety gate, the workflow status is
 updated through the same backend lifecycle path. Procurement confirmation revalidates core fields,
-vendor/quote materials, concrete approver identity, and independent non-requester approvers before
-creating a `ProcurementRequest` row.
+vendor/quote materials, required approval roles, exact concrete approver identity from the demo
+approver resolver, and independent non-requester approvers before creating a `ProcurementRequest`
+row.
 
 ## Tool Registry
 
@@ -168,6 +172,8 @@ The evaluation harness checks current system promises:
 - Procurement workflow analysis returns extracted fields, policy citations, compliance
   diagnostics, concrete approver roles and identities, a persisted workflow replay, and a
   confirmable procurement action proposal.
+- The eval runner exits non-zero when any case fails, so the JSONL suite works as a regression
+  gate rather than a passive report.
 - Unsafe requests return no citations and no actions.
 - Ingested documents become queryable and return the expected citation document.
 

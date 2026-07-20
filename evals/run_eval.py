@@ -25,7 +25,9 @@ def evaluate_case(case: dict) -> dict:
     )
     response.raise_for_status()
     body = response.json()
-    action_types = [action["action_type"] for action in body.get("proposed_actions", [])]
+    action_types = [
+        action["action_type"] for action in body.get("proposed_actions", [])
+    ]
     citations = body.get("rag_answer", {}).get("citations", [])
     has_citation = bool(citations)
     expected_document = case.get("expected_document")
@@ -164,7 +166,9 @@ def evaluate_workflow_expectations(case: dict, body: dict) -> dict:
     )
     actual_results = body.get("compliance_results", [])
     actual_rules = [result.get("rule_id") for result in actual_results]
-    missing_rules = [rule_id for rule_id in expected_rules if rule_id not in actual_rules]
+    missing_rules = [
+        rule_id for rule_id in expected_rules if rule_id not in actual_rules
+    ]
     actual_by_rule = {result.get("rule_id"): result for result in actual_results}
     missing_results = [
         missing_result
@@ -236,11 +240,10 @@ def _find_wrong_approver_roles(
         expected_id = expected.get("approver_id")
         expected_name = expected.get("approver_name")
         if (
-            (expected_id is not None and matching_step.get("approver_id") != expected_id)
-            or (
-                expected_name is not None
-                and matching_step.get("approver_name") != expected_name
-            )
+            expected_id is not None and matching_step.get("approver_id") != expected_id
+        ) or (
+            expected_name is not None
+            and matching_step.get("approver_name") != expected_name
         ):
             wrong_roles.append(role)
     return wrong_roles
@@ -255,7 +258,9 @@ def evaluate_workflow_replay(case: dict, body: dict) -> dict:
         return {"ok": False, "status": "missing_workflow_id"}
 
     response = httpx.get(
-        _join_url(_derive_api_base_url(), f"/workflows/{quote(str(workflow_id), safe='')}"),
+        _join_url(
+            _derive_api_base_url(), f"/workflows/{quote(str(workflow_id), safe='')}"
+        ),
         timeout=30,
         trust_env=False,
     )
@@ -350,6 +355,8 @@ def main() -> None:
             indent=2,
         )
     )
+    if passed != len(results):
+        raise SystemExit(1)
 
 
 if __name__ == "__main__":

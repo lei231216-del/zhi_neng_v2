@@ -21,7 +21,7 @@ confirmation, and evaluation.
 - Tool registry metadata for executable Agent actions
 - Safety rules for self-approval requests, unsafe approval-chain payloads, and blocked side-effect confirmation
 - Backend action confirmation, rejection, blocked, and deterministic execution lifecycle
-- SQLModel persistence for actions, audit events, workflow instances, approvals, todos, procurement requests, and knowledge document metadata
+- SQLModel persistence for actions, audit events, workflow instances, approvals, todos, procurement requests, and current-run knowledge document metadata
 - One-click demo seed endpoint for stable workflow history
 - Human confirmation UI for side-effect actions with execution results, blocked reasons, and concrete approver display
 - Agent trace and audit event output
@@ -85,7 +85,7 @@ Run verification:
 
 ```bash
 cd apps/api
-.venv/bin/pytest app/tests -v
+DATABASE_URL=sqlite:///./test_office_agent.db .venv/bin/pytest app/tests -v
 .venv/bin/ruff check app
 
 cd ../web
@@ -98,7 +98,8 @@ apps/api/.venv/bin/python evals/run_eval.py
 
 The eval runner currently expects 8/8 cases. Procurement cases include both confirmation outcomes:
 ready low/mid-value procurement confirms to `executed`, while missing-materials procurement
-confirms to `blocked` with `action_blocked` audit output and blocked workflow replay.
+confirms to `blocked` with `action_blocked` audit output and blocked workflow replay. The runner
+exits non-zero if any case fails, so it can be used as a regression gate.
 
 ## Demo Requests
 
@@ -150,16 +151,19 @@ Knowledge ingestion:
 ```
 
 Expected behavior: index the document from the right-side knowledge manager, then asking
-`加班调休怎么申请？` returns a citation from `加班调休制度.md`.
+`加班调休怎么申请？` returns a citation from `加班调休制度.md`. The local demo resets the
+knowledge base to seed documents on service startup, so uploaded documents are meant to prove
+ingestion and retrieval during the current run rather than long-lived cross-restart storage.
 
 ## Current Status
 
 The current implementation is a local, deterministic v2.0 portfolio system with production-shaped
 persistence boundaries: SQLModel persists Agent actions, audit events, workflow instances,
-approval/todo/procurement business records, and knowledge document metadata in SQLite by default;
-LlamaIndex rebuilds an in-memory policy index from persisted seed and uploaded policy text;
+approval/todo/procurement business records, and current-run knowledge document metadata in SQLite
+by default; LlamaIndex rebuilds an in-memory policy index from the deterministic seed set plus
+documents uploaded during the current local run;
 confirmed actions execute or block through a tool registry backed by backend business service
 contracts with audit output. Procurement confirmation revalidates core fields, vendor/quote
-materials, exact concrete approvers, and independent non-requester approval before writing business
-rows. PostgreSQL, pgvector, and Redis remain ready as infrastructure boundaries for the next
-retrieval persistence upgrade.
+materials, required approval roles, exact concrete approvers, and independent non-requester
+approval before writing business rows. PostgreSQL, pgvector, and Redis remain ready as
+infrastructure boundaries for the next retrieval persistence upgrade.

@@ -5,15 +5,15 @@ from app.core.database import engine, reset_database
 from app.domain.agent import AgentAction, AgentActionStatus
 from app.domain.audit import AuditEvent
 from app.domain.procurement import (
-    ApprovalRole,
-    ApprovalStep,
-    ComplianceCheckResult,
-    ComplianceSeverity,
     ProcurementRequest,
     ProcurementRequestDraft,
 )
 from app.repositories.actions import get_action_by_action_id
 from app.services.action_service import confirm_action, register_proposed_actions
+from app.services.procurement_compliance import (
+    evaluate_procurement_compliance,
+    plan_procurement_approval_chain,
+)
 from app.services.procurement_service import build_create_procurement_action
 
 
@@ -43,29 +43,24 @@ def _ready_draft(
 
 
 def _build_action(draft: ProcurementRequestDraft) -> list[dict[str, object]]:
+    compliance_results = evaluate_procurement_compliance(
+        draft,
+        requester_user_id=1,
+        department_id=1,
+    )
+    approval_chain = plan_procurement_approval_chain(
+        draft,
+        compliance_results,
+        requester_user_id=1,
+        department_id=1,
+    )
     return register_proposed_actions(
         session_id="proc-action-ready",
         actions=[
             build_create_procurement_action(
                 draft=draft,
-                approval_chain=[
-                    ApprovalStep(
-                        role=ApprovalRole.DEPARTMENT_MANAGER,
-                        reason="Business necessity and department budget",
-                        approver_id=4,
-                        approver_name="Frank Chen",
-                    )
-                ],
-                compliance_results=[
-                    ComplianceCheckResult(
-                        rule_id="procurement.amount_threshold",
-                        severity=ComplianceSeverity.PASS,
-                        message="采购金额低于 10000 元，部门负责人审批即可。",
-                        evidence=["采购金额低于 10000 元时，由部门负责人审批。"],
-                        required_fields=[],
-                        suggested_next_step="生成部门负责人审批节点。",
-                    )
-                ],
+                approval_chain=approval_chain,
+                compliance_results=compliance_results,
                 requester_user_id=1,
                 requested_by=draft.requested_by,
                 department_id=1,
@@ -75,15 +70,42 @@ def _build_action(draft: ProcurementRequestDraft) -> list[dict[str, object]]:
     )
 
 
+def _complete_high_value_it_approval_chain() -> list[dict[str, object]]:
+    return [
+        {
+            "role": "department_manager",
+            "reason": "Business necessity and department budget",
+            "approver_id": 4,
+            "approver_name": "Frank Chen",
+        },
+        {
+            "role": "finance_reviewer",
+            "reason": "Amount reaches finance review threshold",
+            "approver_id": 5,
+            "approver_name": "Fiona Liu",
+        },
+        {
+            "role": "procurement_reviewer",
+            "reason": "Procurement review is required by policy",
+            "approver_id": 6,
+            "approver_name": "Peter Zhao",
+        },
+        {
+            "role": "general_manager",
+            "reason": "Amount exceeds 50000",
+            "approver_id": 7,
+            "approver_name": "Grace Hu",
+        },
+    ]
+
+
 def _replace_persisted_draft_field(
     action_id: str,
     field_name: str,
     value: object,
 ) -> None:
     with Session(engine) as session:
-        action = session.exec(
-            select(AgentAction).where(AgentAction.action_id == action_id)
-        ).one()
+        action = session.exec(select(AgentAction).where(AgentAction.action_id == action_id)).one()
         payload = dict(action.payload)
         draft = dict(payload["draft"])
         draft[field_name] = value
@@ -98,9 +120,7 @@ def _replace_persisted_approval_chain(
     approval_chain: list[dict[str, object]],
 ) -> None:
     with Session(engine) as session:
-        action = session.exec(
-            select(AgentAction).where(AgentAction.action_id == action_id)
-        ).one()
+        action = session.exec(select(AgentAction).where(AgentAction.action_id == action_id)).one()
         payload = dict(action.payload)
         payload["approval_chain"] = approval_chain
         action.payload = payload
@@ -168,10 +188,14 @@ def test_procurement_request_id_is_unique_per_action() -> None:
             quote="Q-2026-001",
         )
     )
+    _replace_persisted_approval_chain(
+        first_actions[0]["action_id"],
+        _complete_high_value_it_approval_chain(),
+    )
     second_actions = _build_action(
         _ready_draft(
             item_name="办公椅",
-            estimated_amount=60000,
+            estimated_amount=8000,
             vendor="办公家具供应商",
             quote="Q-2026-002",
         )
@@ -180,8 +204,9 @@ def test_procurement_request_id_is_unique_per_action() -> None:
     first_result = confirm_action(first_actions[0]["action_id"])
     second_result = confirm_action(second_actions[0]["action_id"])
 
-    assert first_result["execution_result"]["request_id"] != (
-        second_result["execution_result"]["request_id"]
+    assert (
+        first_result["execution_result"]["request_id"]
+        != (second_result["execution_result"]["request_id"])
     )
 
 
@@ -313,6 +338,136 @@ def test_procurement_action_blocks_unsafe_approval_chain_before_persistence(
     _replace_persisted_approval_chain(action_id, approval_chain)
 
     result = _assert_confirmation_is_blocked(action_id, expected_message)
+
+    assert result["execution_result"]["status"] == "blocked"
+    with Session(engine) as session:
+        assert session.exec(select(ProcurementRequest)).all() == []
+
+
+def test_procurement_confirmation_blocks_when_required_approval_roles_are_missing() -> None:
+    actions = _build_action(
+        _ready_draft(
+            item_name="MacBook Pro",
+            estimated_amount=60000,
+            vendor="Apple Store",
+            quote="Q-2026-001",
+        )
+    )
+    _replace_persisted_approval_chain(
+        actions[0]["action_id"],
+        [_complete_high_value_it_approval_chain()[0]],
+    )
+
+    result = _assert_confirmation_is_blocked(
+        actions[0]["action_id"],
+        expected_message="required approval roles",
+    )
+
+    assert result["execution_result"]["status"] == "blocked"
+    with Session(engine) as session:
+        assert session.exec(select(ProcurementRequest)).all() == []
+
+
+def test_procurement_confirmation_blocks_duplicate_approval_roles() -> None:
+    actions = _build_action(_ready_draft(item_name="Office Chairs", estimated_amount=8000))
+    action_id = actions[0]["action_id"]
+    _replace_persisted_approval_chain(
+        action_id,
+        [
+            {
+                "role": "department_manager",
+                "reason": "Business necessity and department budget",
+                "approver_id": 4,
+                "approver_name": "Frank Chen",
+            },
+            {
+                "role": "department_manager",
+                "reason": "Duplicated approver role injected into the payload",
+                "approver_id": 4,
+                "approver_name": "Frank Chen",
+            },
+        ],
+    )
+
+    result = _assert_confirmation_is_blocked(
+        action_id,
+        expected_message="duplicate approval roles",
+    )
+
+    assert result["execution_result"]["status"] == "blocked"
+    with Session(engine) as session:
+        assert session.exec(select(ProcurementRequest)).all() == []
+
+
+def test_procurement_confirmation_blocks_reordered_approval_roles() -> None:
+    actions = _build_action(_ready_draft(item_name="显示器", estimated_amount=30000))
+    action_id = actions[0]["action_id"]
+    _replace_persisted_approval_chain(
+        action_id,
+        [
+            {
+                "role": "finance_reviewer",
+                "reason": "Amount reaches finance review threshold",
+                "approver_id": 5,
+                "approver_name": "Fiona Liu",
+            },
+            {
+                "role": "department_manager",
+                "reason": "Business necessity and department budget",
+                "approver_id": 4,
+                "approver_name": "Frank Chen",
+            },
+            {
+                "role": "procurement_reviewer",
+                "reason": "Procurement review is required by policy",
+                "approver_id": 6,
+                "approver_name": "Peter Zhao",
+            },
+        ],
+    )
+
+    result = _assert_confirmation_is_blocked(
+        action_id,
+        expected_message="approval roles match expected order",
+    )
+
+    assert result["execution_result"]["status"] == "blocked"
+    with Session(engine) as session:
+        assert session.exec(select(ProcurementRequest)).all() == []
+
+
+@pytest.mark.parametrize(
+    "approval_chain",
+    [
+        [
+            {
+                "role": "department_manager",
+                "reason": "Payload was tampered into an unknown approver",
+                "approver_id": 42,
+                "approver_name": "User 42",
+            }
+        ],
+        [
+            {
+                "role": "department_manager",
+                "reason": "Payload was tampered into the finance approver",
+                "approver_id": 5,
+                "approver_name": "Fiona Liu",
+            }
+        ],
+    ],
+)
+def test_procurement_confirmation_blocks_untrusted_or_wrong_approver_identity(
+    approval_chain: list[dict[str, object]],
+) -> None:
+    actions = _build_action(_ready_draft(item_name="Office Chairs", estimated_amount=8000))
+    action_id = actions[0]["action_id"]
+    _replace_persisted_approval_chain(action_id, approval_chain)
+
+    result = _assert_confirmation_is_blocked(
+        action_id,
+        expected_message="trusted approver",
+    )
 
     assert result["execution_result"]["status"] == "blocked"
     with Session(engine) as session:

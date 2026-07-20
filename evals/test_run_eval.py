@@ -1,3 +1,5 @@
+import pytest
+
 from evals import run_eval
 from evals.run_eval import evaluate_action_lifecycle, evaluate_workflow_expectations
 
@@ -13,13 +15,44 @@ class FakeResponse:
         return self._body
 
 
+def _eval_result(ok: bool) -> dict:
+    return {
+        "id": "case-ok" if ok else "case-fail",
+        "citation_ok": ok,
+        "actions_ok": True,
+        "document_ok": True,
+        "lifecycle_ok": True,
+        "workflow_ok": True,
+        "workflow_replay_ok": True,
+    }
+
+
+def test_main_exits_nonzero_when_any_case_fails(monkeypatch, capsys):
+    monkeypatch.setattr(run_eval, "load_cases", lambda: [{"id": "ok"}, {"id": "fail"}])
+    monkeypatch.setattr(
+        run_eval,
+        "evaluate_case",
+        lambda case: _eval_result(case["id"] == "ok"),
+    )
+
+    with pytest.raises(SystemExit) as exc_info:
+        run_eval.main()
+
+    assert exc_info.value.code == 1
+    captured = capsys.readouterr()
+    assert '"passed": 1' in captured.out
+    assert '"total": 2' in captured.out
+
+
 def test_evaluate_case_uploads_setup_document_and_checks_expected_document(monkeypatch):
     calls = []
 
     def fake_post(url: str, **kwargs):
         calls.append({"url": url, "json": kwargs.get("json")})
         if url.endswith("/knowledge/documents"):
-            return FakeResponse({"filename": kwargs["json"]["filename"], "chunk_count": 1})
+            return FakeResponse(
+                {"filename": kwargs["json"]["filename"], "chunk_count": 1}
+            )
         return FakeResponse(
             {
                 "rag_answer": {
@@ -182,7 +215,10 @@ def test_evaluate_case_uses_case_api_path_for_workflow(monkeypatch):
                 "compliance_results": [{"rule_id": "procurement.amount_threshold"}],
                 "rag_answer": {"citations": []},
                 "proposed_actions": [
-                    {"action_type": "create_procurement_request", "action_id": "action-1"}
+                    {
+                        "action_type": "create_procurement_request",
+                        "action_id": "action-1",
+                    }
                 ],
             }
         )
@@ -219,7 +255,10 @@ def test_evaluate_case_checks_persisted_workflow_replay(monkeypatch):
                 "compliance_results": [{"rule_id": "procurement.amount_threshold"}],
                 "rag_answer": {"citations": []},
                 "proposed_actions": [
-                    {"action_type": "create_procurement_request", "action_id": "action-1"}
+                    {
+                        "action_type": "create_procurement_request",
+                        "action_id": "action-1",
+                    }
                 ],
             }
         )
@@ -297,7 +336,10 @@ def test_evaluate_case_normalizes_base_url_and_api_path(monkeypatch):
                 "compliance_results": [{"rule_id": "procurement.amount_threshold"}],
                 "rag_answer": {"citations": []},
                 "proposed_actions": [
-                    {"action_type": "create_procurement_request", "action_id": "action-1"}
+                    {
+                        "action_type": "create_procurement_request",
+                        "action_id": "action-1",
+                    }
                 ],
             }
         )

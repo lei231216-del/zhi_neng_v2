@@ -166,13 +166,15 @@ Show:
 - The Agent returns an answer from the newly ingested document.
 - The citation source is `加班调休制度.md`.
 - No proposed action appears, because this is still policy consultation.
-- The document metadata is persisted in the local SQLModel database.
+- The document metadata is persisted and searchable during the current local demo run.
+- Service startup resets the local knowledge base back to seed documents for deterministic demos.
 
 What to say:
 
 ```text
 这个阶段我把知识库从写死的员工手册升级成了可 ingestion 的索引流程。上传制度后会重建
-LlamaIndex 本地索引，文档元数据会落库，查询时返回新文档的 citation。
+LlamaIndex 本地索引，查询时返回新文档的 citation。当前版本为了稳定面试演示，服务启动时会
+重置 seed 文档；长期跨重启的知识库持久化会放到 pgvector 升级里。
 ```
 
 ## Evaluation
@@ -199,7 +201,7 @@ What to say:
 真的进入业务执行路径、上传制度后能否被检索命中，以及 procurement-high-it-001
 这样的高金额 IT 采购 workflow case，也覆盖低金额普通采购、中金额 IT 采购、缺材料采购、
 具体审批人身份、blocked confirmation、executed confirmation 和 workflow replay。这组评测
-可以防止关键 Agent 边界回退。
+可以防止关键 Agent 边界回退；如果任何 case 失败，runner 会返回非零退出码。
 ```
 
 ## Interview Emphasis
@@ -212,6 +214,6 @@ What to say:
 - Tool registry metadata makes action execution extensible and inspectable.
 - The knowledge layer supports ingestion and uses LlamaIndex with deterministic local retrieval for testability.
 - Confirmed actions execute through backend approval/todo service contracts, not only frontend state.
-- SQLModel persists Agent actions, audit events, workflow instances, and knowledge document metadata.
+- SQLModel persists Agent actions, audit events, workflow instances, and current-run knowledge document metadata.
 - The next production milestone is pgvector retrieval persistence and real embeddings while preserving
   the same citations, UI, lifecycle, and eval contracts.
