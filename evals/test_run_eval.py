@@ -1,5 +1,5 @@
 from evals import run_eval
-from evals.run_eval import evaluate_workflow_expectations
+from evals.run_eval import evaluate_action_lifecycle, evaluate_workflow_expectations
 
 
 class FakeResponse:
@@ -110,6 +110,64 @@ def test_evaluate_workflow_expectations_requires_concrete_approvers():
 
     assert result["ok"] is False
     assert result["missing_approver_roles"] == ["finance_reviewer"]
+
+
+def test_evaluate_workflow_expectations_requires_expected_approver_identity():
+    result = evaluate_workflow_expectations(
+        case={
+            "expected_workflow_type": "procurement_request",
+            "expected_approval_roles": ["department_manager"],
+            "expected_concrete_approvers": True,
+            "expected_approvers": {
+                "department_manager": {
+                    "approver_id": 4,
+                    "approver_name": "Frank Chen",
+                }
+            },
+        },
+        body={
+            "workflow_type": "procurement_request",
+            "approval_chain": [
+                {
+                    "role": "department_manager",
+                    "approver_id": 5,
+                    "approver_name": "Fiona Liu",
+                }
+            ],
+            "compliance_results": [],
+        },
+    )
+
+    assert result["ok"] is False
+    assert result["wrong_approver_roles"] == ["department_manager"]
+
+
+def test_evaluate_action_lifecycle_accepts_blocked_confirmation(monkeypatch):
+    calls = []
+
+    def fake_post(url: str, **kwargs):
+        calls.append({"url": url, "json": kwargs.get("json")})
+        return FakeResponse(
+            {
+                "status": "blocked",
+                "execution_result": {
+                    "status": "blocked",
+                    "reason": "Procurement request requires vendor and quote before confirmation",
+                },
+                "audit_event": {"event_type": "action_blocked"},
+            }
+        )
+
+    monkeypatch.setattr(run_eval.httpx, "post", fake_post)
+
+    result = evaluate_action_lifecycle(
+        {"expected_confirm_status": "blocked"},
+        {"proposed_actions": [{"action_id": "blocked-action-1"}]},
+    )
+
+    assert calls[0]["url"].endswith("/agent/actions/blocked-action-1/confirm")
+    assert result["ok"] is True
+    assert result["status"] == "blocked"
 
 
 def test_evaluate_case_uses_case_api_path_for_workflow(monkeypatch):

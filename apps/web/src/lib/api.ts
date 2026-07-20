@@ -1,6 +1,8 @@
 import { z } from 'zod'
 import type {
   AgentResponse,
+  AuditEvent,
+  AuditSessionEvents,
   AgentTool,
   DemoSeedResult,
   KnowledgeDocumentSummary,
@@ -80,6 +82,8 @@ const complianceResultSchema = z.object({
 const approvalStepSchema = z.object({
   role: z.string(),
   reason: z.string(),
+  approver_id: z.number().nullable().optional(),
+  approver_name: z.string().nullable().optional(),
 })
 
 const workflowBaseSchema = z.object({
@@ -126,6 +130,11 @@ const agentToolSchema = z.object({
 const demoSeedResultSchema = z.object({
   seeded_workflows: z.number(),
   workflow_ids: z.array(z.string()),
+})
+
+const auditSessionEventsSchema = z.object({
+  session_id: z.string(),
+  events: z.array(auditEventSchema),
 })
 
 export async function sendAgentMessage(message: string): Promise<AgentResponse> {
@@ -192,6 +201,24 @@ export async function seedDemoWorkspace(): Promise<DemoSeedResult> {
   }
 
   return demoSeedResultSchema.parse(await response.json())
+}
+
+export async function listSessionAuditEvents(
+  sessionId: string,
+): Promise<AuditEvent[]> {
+  const response = await fetch(
+    `/api/audit/sessions/${encodeURIComponent(sessionId)}/events`,
+    {
+      method: 'GET',
+    },
+  )
+
+  if (!response.ok) {
+    throw new Error(`Audit event list failed: ${response.status}`)
+  }
+
+  const parsed: AuditSessionEvents = auditSessionEventsSchema.parse(await response.json())
+  return parsed.events
 }
 
 export async function confirmAgentAction(actionId: string): Promise<ProposedAction> {

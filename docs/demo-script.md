@@ -115,8 +115,10 @@ Show:
 - The proposed action is `create_procurement_request`.
 - The action requires confirmation before execution.
 - Confirming this incomplete action marks both the action and workflow as `blocked`.
+- The blocked action card shows the safety-gate reason instead of a generic API failure.
 - The workflow list contains a replayable persisted workflow instance.
 - The workflow panel can seed stable demo samples when the local database is clean.
+- Selecting a historical workflow reloads persisted trace and audit events.
 - The tool registry shows `create_procurement_request` as a high-risk confirmable tool.
 - The trace/audit output records classification, retrieval, compliance, approval planning, action proposal, and persistence.
 
@@ -127,8 +129,21 @@ What to say:
 IT 设备复核、缺材料风险和审批链由 deterministic rules 计算。工作流实例会持久化，右侧可以
 回放 draft、citation、rule、approval chain 和 trace。本 demo 因为缺 vendor 和 quote，确认前会被
 safety gate 拦住，action 和 workflow 都会变成 blocked。审批链会解析到具体 demo 审批人，
-self-approval 规则会记录独立审批人校验结果。
+self-approval 规则会记录独立审批人校验结果。这个 blocked 不是前端报错，而是后端 action
+lifecycle 的正式状态，会落 action、workflow 和 audit。
 ```
+
+Ready procurement variant:
+
+```text
+我想采购 3 台 显示器，预算 3 万元，供应商 Dell，报价单 Q-DISPLAY-001，给算法组新同事使用。
+```
+
+Show:
+
+- The workflow requires department manager, finance, and procurement reviewers.
+- The approval chain shows Frank Chen, Fiona Liu, and Peter Zhao.
+- Confirming the action creates a persisted procurement request and replays the workflow as `executed`.
 
 ## Scenario 5: Knowledge Ingestion
 
@@ -183,7 +198,8 @@ What to say:
 我给 Agent 行为做了最小评测集，覆盖政策问答、工作流动作、安全拒绝、确认后是否
 真的进入业务执行路径、上传制度后能否被检索命中，以及 procurement-high-it-001
 这样的高金额 IT 采购 workflow case，也覆盖低金额普通采购、中金额 IT 采购、缺材料采购、
-具体审批人和 workflow replay。这组评测可以防止关键 Agent 边界回退。
+具体审批人身份、blocked confirmation、executed confirmation 和 workflow replay。这组评测
+可以防止关键 Agent 边界回退。
 ```
 
 ## Interview Emphasis
@@ -192,6 +208,7 @@ What to say:
 - The architecture separates RAG, Agent orchestration, business actions, human confirmation, and audit.
 - Procurement workflow analysis separates retrieval evidence from deterministic spending-control rules.
 - Workflow instances can be replayed from persisted state, not only from the first response.
+- Blocked procurement confirmation is modeled as a first-class lifecycle state with audit output.
 - Tool registry metadata makes action execution extensible and inspectable.
 - The knowledge layer supports ingestion and uses LlamaIndex with deterministic local retrieval for testability.
 - Confirmed actions execute through backend approval/todo service contracts, not only frontend state.

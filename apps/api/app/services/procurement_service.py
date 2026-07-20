@@ -9,7 +9,7 @@ from app.domain.procurement import (
     ProcurementRequest,
     ProcurementRequestDraft,
 )
-from app.repositories.users import ensure_demo_user_exists, resolve_demo_approver_for_role
+from app.repositories.users import ensure_demo_user_exists
 
 CORE_CONFIRMATION_FIELDS = [
     "item_name",
@@ -72,10 +72,9 @@ def build_procurement_request_result(payload: dict[str, object]) -> dict[str, ob
     department_id = (
         int(payload["department_id"]) if payload.get("department_id") is not None else None
     )
-    approval_chain = _enrich_approval_chain(
+    approval_chain = _validate_approval_chain(
         payload.get("approval_chain", []),
         requester_user_id=requester_user_id,
-        department_id=department_id,
     )
     compliance_results = _as_dict_list(payload.get("compliance_results", []))
     request = _create_procurement_request(
@@ -144,28 +143,39 @@ def _create_procurement_request(
         return request
 
 
-def _enrich_approval_chain(
+def _validate_approval_chain(
     approval_chain: object,
     requester_user_id: int,
-    department_id: int | None,
 ) -> list[dict[str, object]]:
-    enriched_steps = []
-    for raw_step in _as_dict_list(approval_chain):
-        role = str(raw_step.get("role"))
-        if raw_step.get("approver_id") is None:
-            approver = resolve_demo_approver_for_role(
-                role=role,
-                requester_user_id=requester_user_id,
-                department_id=department_id,
+    steps = _as_dict_list(approval_chain)
+    if not steps:
+        raise ValueError(
+            "Procurement request requires an approval chain before confirmation"
+        )
+
+    validated_steps = []
+    for raw_step in steps:
+        role = raw_step.get("role")
+        approver_id = _coerce_positive_int(raw_step.get("approver_id"))
+        approver_name = raw_step.get("approver_name")
+
+        if not _has_non_empty_string(role):
+            raise ValueError("Procurement request approval chain requires valid roles")
+        if approver_id is None or not _has_non_empty_string(approver_name):
+            raise ValueError(
+                "Procurement request approval chain requires a concrete approver"
             )
-            raw_step["approver_id"] = (
-                int(approver["id"]) if approver is not None else None
+        if approver_id == requester_user_id:
+            raise ValueError(
+                "Procurement request requires an independent approver before confirmation"
             )
-            raw_step["approver_name"] = (
-                str(approver["display_name"]) if approver is not None else None
-            )
-        enriched_steps.append(raw_step)
-    return enriched_steps
+
+        validated_step = dict(raw_step)
+        validated_step["approver_id"] = approver_id
+        validated_step["approver_name"] = str(approver_name).strip()
+        validated_steps.append(validated_step)
+
+    return validated_steps
 
 
 def _as_dict_list(value: object) -> list[dict[str, object]]:
@@ -184,6 +194,16 @@ def _has_confirmation_field_value(field_name: str, value: object) -> bool:
     if field_name in {"quantity", "estimated_amount"}:
         return isinstance(value, int) and not isinstance(value, bool) and value > 0
     return _has_non_empty_string(value)
+
+
+def _coerce_positive_int(value: object) -> int | None:
+    if isinstance(value, bool) or value is None:
+        return None
+    try:
+        parsed = int(value)
+    except (TypeError, ValueError):
+        return None
+    return parsed if parsed > 0 else None
 
 
 def _build_request_id(draft: dict[str, object], action_id: object) -> str:

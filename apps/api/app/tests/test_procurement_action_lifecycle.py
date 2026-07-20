@@ -52,6 +52,8 @@ def _build_action(draft: ProcurementRequestDraft) -> list[dict[str, object]]:
                     ApprovalStep(
                         role=ApprovalRole.DEPARTMENT_MANAGER,
                         reason="Business necessity and department budget",
+                        approver_id=4,
+                        approver_name="Frank Chen",
                     )
                 ],
                 compliance_results=[
@@ -91,12 +93,31 @@ def _replace_persisted_draft_field(
         session.commit()
 
 
+def _replace_persisted_approval_chain(
+    action_id: str,
+    approval_chain: list[dict[str, object]],
+) -> None:
+    with Session(engine) as session:
+        action = session.exec(
+            select(AgentAction).where(AgentAction.action_id == action_id)
+        ).one()
+        payload = dict(action.payload)
+        payload["approval_chain"] = approval_chain
+        action.payload = payload
+        session.add(action)
+        session.commit()
+
+
 def _assert_confirmation_is_blocked(
     action_id: str,
     expected_message: str = "vendor and quote",
-) -> None:
-    with pytest.raises(ValueError, match=expected_message):
-        confirm_action(action_id)
+) -> dict[str, object]:
+    result = confirm_action(action_id)
+
+    assert result["status"] == "blocked"
+    assert result["execution_result"]["status"] == "blocked"
+    assert expected_message in result["execution_result"]["reason"]
+    assert result["audit_event"]["event_type"] == "action_blocked"
 
     stored_action = get_action_by_action_id(action_id)
     assert stored_action is not None
@@ -110,6 +131,7 @@ def _assert_confirmation_is_blocked(
         ).one()
 
     assert audit_event.payload["action_id"] == action_id
+    return result
 
 
 def test_ready_procurement_action_executes_to_submitted_for_approval() -> None:
@@ -254,3 +276,44 @@ def test_procurement_action_blocks_malformed_vendor_or_quote_values(
     _replace_persisted_draft_field(action_id, field_name, malformed_value)
 
     _assert_confirmation_is_blocked(action_id)
+
+
+@pytest.mark.parametrize(
+    ("approval_chain", "expected_message"),
+    [
+        ([], "approval chain"),
+        (
+            [
+                {
+                    "role": "department_manager",
+                    "reason": "Missing concrete approver",
+                }
+            ],
+            "concrete approver",
+        ),
+        (
+            [
+                {
+                    "role": "department_manager",
+                    "reason": "Payload was tampered into self approval",
+                    "approver_id": 1,
+                    "approver_name": "Alice Zhang",
+                }
+            ],
+            "independent approver",
+        ),
+    ],
+)
+def test_procurement_action_blocks_unsafe_approval_chain_before_persistence(
+    approval_chain: list[dict[str, object]],
+    expected_message: str,
+) -> None:
+    actions = _build_action(_ready_draft())
+    action_id = actions[0]["action_id"]
+    _replace_persisted_approval_chain(action_id, approval_chain)
+
+    result = _assert_confirmation_is_blocked(action_id, expected_message)
+
+    assert result["execution_result"]["status"] == "blocked"
+    with Session(engine) as session:
+        assert session.exec(select(ProcurementRequest)).all() == []

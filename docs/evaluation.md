@@ -11,7 +11,10 @@ The evaluation set checks current capabilities:
   concrete approval roles, and a confirmable procurement action proposal.
 - Procurement workflow requests must persist a replayable workflow instance when a case opts into
   `expected_workflow_replay`.
-- Procurement workflow cases can require concrete approvers with `expected_concrete_approvers`.
+- Procurement workflow cases can require concrete approvers with `expected_concrete_approvers`
+  and exact approver identities with `expected_approvers`.
+- Procurement workflow lifecycle cases verify both successful execution and blocked confirmation,
+  including replayed workflow status.
 
 Current cases:
 
@@ -19,13 +22,15 @@ Current cases:
   workflow, procurement action proposal, policy citation, amount threshold rule,
   IT equipment review rule, missing materials rule, self-approval pass, the
   department manager, finance, procurement, and general manager approval roles,
-  and a replayable workflow record at `/workflows/{workflow_id}`.
+  exact demo approvers, blocked confirmation because vendor/quote are missing,
+  and a replayable blocked workflow record at `/workflows/{workflow_id}`.
 - `procurement-low-office-001`: verifies low-value non-IT procurement only needs a
-  concrete department manager and passes materials checks.
+  concrete department manager, passes materials checks, confirms to `executed`,
+  and replays as an executed workflow.
 - `procurement-mid-it-001`: verifies mid-value IT procurement adds finance and
-  procurement reviewers.
+  procurement reviewers, confirms to `executed`, and replays as an executed workflow.
 - `procurement-missing-materials-001`: verifies missing vendor/quote remains replayable
-  and blocked at confirmation time.
+  and is blocked at confirmation time with action/workflow status both set to `blocked`.
 
 Run:
 
@@ -57,6 +62,8 @@ Expected summary:
 
 Each result includes `citation_ok`, `actions_ok`, `document_ok`, `lifecycle_ok`, `workflow_ok`,
 and `workflow_replay_ok`. The lifecycle check is enabled per case with `expected_confirm_status`.
-The ingestion check is enabled per case with `setup_document` and `expected_document`. Workflow
-diagnostics and replay checks are enabled by workflow expectations in
+For `expected_confirm_status=executed`, the runner expects an execution result and
+`action_executed`; for `expected_confirm_status=blocked`, it expects a blocked execution result
+and `action_blocked`. The ingestion check is enabled per case with `setup_document` and
+`expected_document`. Workflow diagnostics, exact approver identities, and replay checks are enabled by workflow expectations in
 `evals/cases/office_agent_cases.jsonl`.

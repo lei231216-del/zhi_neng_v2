@@ -39,6 +39,9 @@ mutate business state inside `/agent/message`; it registers proposed actions tha
 separate confirmation call. Action records, audit events, and knowledge document metadata are
 persisted through SQLModel repositories. Confirmed business actions create real demo-domain rows
 for approvals, todos, and procurement requests instead of returning frontend-only state.
+Business safety gates are also part of the lifecycle contract: when a proposed action cannot be
+confirmed safely, the confirmation API returns a persisted `blocked` action with an
+`action_blocked` audit event instead of treating the gate as an unmodeled frontend error.
 
 ## Agent Flow
 
@@ -96,7 +99,9 @@ Workflow instances persist the replay surface for interviews and debugging:
 - status: `awaiting_confirmation`, `executed`, `rejected`, or `blocked`
 
 When a linked action is confirmed, rejected, or blocked by a safety gate, the workflow status is
-updated through the same backend lifecycle path.
+updated through the same backend lifecycle path. Procurement confirmation revalidates core fields,
+vendor/quote materials, concrete approver identity, and independent non-requester approvers before
+creating a `ProcurementRequest` row.
 
 ## Tool Registry
 
@@ -117,6 +122,9 @@ safety:
 
 This models a production pattern: the Agent proposes structured intent, but a separate explicit
 human decision is required before side effects happen.
+Blocked confirmation is a first-class state: the action is persisted as `blocked`, the linked
+workflow replays as `blocked`, and the response includes the blocked reason plus `action_blocked`
+audit metadata.
 
 ## Audit Persistence
 
@@ -134,6 +142,8 @@ The Next.js frontend is an Agent workspace, not a landing page. It displays:
 - Agent reply
 - Procurement draft fields, compliance checks, approval chain, and workflow history
 - One-click demo seed for stable local workflow samples
+- Visible blocked-state feedback when a safety gate prevents confirmation
+- Concrete approver names and ids inside the procurement approval chain
 - Registered tool metadata
 - Citation cards
 - Proposed action cards that call backend confirm/reject APIs
@@ -142,8 +152,8 @@ The Next.js frontend is an Agent workspace, not a landing page. It displays:
 - Audit events
 
 The frontend calls its own Next.js API proxies for Agent messages, workflow analysis, workflow
-history, action lifecycle, tool metadata, and knowledge documents. This keeps browser calls simple
-and avoids CORS friction during local demos.
+history, action lifecycle, audit events, tool metadata, demo seed, and knowledge documents. This
+keeps browser calls simple and avoids CORS friction during local demos.
 
 ## Evaluation
 
@@ -153,8 +163,11 @@ The evaluation harness checks current system promises:
 - Workflow requests return citations and the expected action types.
 - Confirming a workflow action returns `executed`, an execution result, and an `action_executed`
   audit event.
+- Confirming an unsafe or incomplete procurement action returns `blocked`, a blocked reason, an
+  `action_blocked` audit event, and a replayed workflow with `blocked` status.
 - Procurement workflow analysis returns extracted fields, policy citations, compliance
-  diagnostics, concrete approver roles, a persisted workflow replay, and a confirmable procurement action proposal.
+  diagnostics, concrete approver roles and identities, a persisted workflow replay, and a
+  confirmable procurement action proposal.
 - Unsafe requests return no citations and no actions.
 - Ingested documents become queryable and return the expected citation document.
 

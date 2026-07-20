@@ -1,6 +1,6 @@
 'use client'
 
-import { CheckCircle2, Clock3, Loader2, XCircle } from 'lucide-react'
+import { CheckCircle2, Clock3, Loader2, ShieldAlert, XCircle } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { confirmAgentAction, rejectAgentAction } from '@/lib/api'
 import type { ProposedAction } from '@/lib/types'
@@ -43,6 +43,11 @@ export function ActionCard({
   const payloadEntries = Object.entries(currentAction.payload)
   const resultEntries = Object.entries(currentAction.execution_result ?? {})
   const isSettled = currentAction.status !== 'proposed'
+  const blockedReason =
+    currentAction.status === 'blocked' &&
+    typeof currentAction.execution_result?.reason === 'string'
+      ? currentAction.execution_result.reason
+      : null
 
   useEffect(() => {
     setCurrentAction(action)
@@ -81,7 +86,7 @@ export function ActionCard({
           {currentAction.status === 'proposed' && <Clock3 size={14} />}
           {currentAction.status === 'executed' && <CheckCircle2 size={14} />}
           {currentAction.status === 'rejected' && <XCircle size={14} />}
-          {currentAction.status === 'blocked' && <XCircle size={14} />}
+          {currentAction.status === 'blocked' && <ShieldAlert size={14} />}
           {statusLabels[currentAction.status]}
         </span>
       </div>
@@ -113,6 +118,13 @@ export function ActionCard({
         <div className="audit-inline">
           <strong>{currentAction.audit_event.event_type}</strong>
           <span>{currentAction.audit_event.created_at}</span>
+        </div>
+      )}
+
+      {blockedReason && (
+        <div className="blocked-note">
+          <ShieldAlert size={15} />
+          <span>{blockedReason}</span>
         </div>
       )}
 

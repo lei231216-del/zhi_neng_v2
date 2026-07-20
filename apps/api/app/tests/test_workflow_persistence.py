@@ -122,7 +122,17 @@ def test_blocked_procurement_confirmation_updates_workflow_status() -> None:
     confirm_response = client.post(f"/agent/actions/{action_id}/confirm")
     detail_response = client.get(f"/workflows/{analyzed['workflow_id']}")
 
-    assert confirm_response.status_code == 400
+    assert confirm_response.status_code == 200
+    assert confirm_response.json()["status"] == "blocked"
+    assert confirm_response.json()["execution_result"]["status"] == "blocked"
+    assert "vendor and quote" in confirm_response.json()["execution_result"]["reason"]
+    assert confirm_response.json()["audit_event"]["event_type"] == "action_blocked"
     assert detail_response.status_code == 200
     assert detail_response.json()["status"] == "blocked"
     assert detail_response.json()["proposed_actions"][0]["status"] == "blocked"
+    assert detail_response.json()["proposed_actions"][0]["execution_result"][
+        "status"
+    ] == "blocked"
+    assert "vendor and quote" in detail_response.json()["proposed_actions"][0][
+        "execution_result"
+    ]["reason"]

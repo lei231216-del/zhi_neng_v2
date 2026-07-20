@@ -19,13 +19,13 @@ confirmation, and evaluation.
 - Concrete approval-chain resolution with demo approver identities
 - Persistent workflow instances with replayable draft, citations, compliance checks, approval chain, trace, actions, and status
 - Tool registry metadata for executable Agent actions
-- Safety rules for self-approval requests and blocked side-effect confirmation
+- Safety rules for self-approval requests, unsafe approval-chain payloads, and blocked side-effect confirmation
 - Backend action confirmation, rejection, blocked, and deterministic execution lifecycle
 - SQLModel persistence for actions, audit events, workflow instances, approvals, todos, procurement requests, and knowledge document metadata
 - One-click demo seed endpoint for stable workflow history
-- Human confirmation UI for side-effect actions with execution results
+- Human confirmation UI for side-effect actions with execution results, blocked reasons, and concrete approver display
 - Agent trace and audit event output
-- Evaluation harness for policy, workflow, safety, action lifecycle, and ingestion cases
+- Evaluation harness for policy, workflow, safety, action lifecycle, exact approvers, workflow replay, and ingestion cases
 
 ## Stack
 
@@ -96,6 +96,10 @@ cd ../..
 apps/api/.venv/bin/python evals/run_eval.py
 ```
 
+The eval runner currently expects 8/8 cases. Procurement cases include both confirmation outcomes:
+ready low/mid-value procurement confirms to `executed`, while missing-materials procurement
+confirms to `blocked` with `action_blocked` audit output and blocked workflow replay.
+
 ## Demo Requests
 
 Policy question:
@@ -134,8 +138,9 @@ Expected behavior: identify a procurement workflow, extract item, quantity, amou
 and purpose, cite procurement and budget policies, flag missing supplier/vendor and quote
 materials, build a concrete department manager / finance / procurement / general manager approval
 chain, persist the workflow for replay, and propose `create_procurement_request` as a confirmable
-action. Confirming without vendor/quote marks the linked action and workflow as `blocked`; a ready
-request creates a persisted procurement request record.
+action. Confirming without vendor/quote returns a first-class `blocked` action with an
+`action_blocked` audit event and marks the linked workflow as `blocked`; a ready request creates a
+persisted procurement request record.
 
 Knowledge ingestion:
 
@@ -153,6 +158,8 @@ The current implementation is a local, deterministic v2.0 portfolio system with 
 persistence boundaries: SQLModel persists Agent actions, audit events, workflow instances,
 approval/todo/procurement business records, and knowledge document metadata in SQLite by default;
 LlamaIndex rebuilds an in-memory policy index from persisted seed and uploaded policy text;
-confirmed actions execute through a tool registry backed by backend business service contracts
-with audit output. PostgreSQL, pgvector, and Redis remain ready as infrastructure boundaries for
-the next retrieval persistence upgrade.
+confirmed actions execute or block through a tool registry backed by backend business service
+contracts with audit output. Procurement confirmation revalidates core fields, vendor/quote
+materials, exact concrete approvers, and independent non-requester approval before writing business
+rows. PostgreSQL, pgvector, and Redis remain ready as infrastructure boundaries for the next
+retrieval persistence upgrade.

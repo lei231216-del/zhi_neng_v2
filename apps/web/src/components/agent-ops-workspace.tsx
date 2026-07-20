@@ -18,6 +18,7 @@ import { useEffect, useMemo, useState } from 'react'
 import {
   analyzeProcurementWorkflow,
   listAgentTools,
+  listSessionAuditEvents,
   listWorkflows,
   seedDemoWorkspace,
   sendAgentMessage,
@@ -25,6 +26,7 @@ import {
 import type {
   AgentResponse,
   AgentTool,
+  AuditEvent,
   ComplianceResult,
   ProposedAction,
   WorkflowAnalysisResponse,
@@ -73,7 +75,9 @@ export function AgentOpsWorkspace() {
   const [selectedWorkflow, setSelectedWorkflow] = useState<WorkflowInstance | null>(null)
   const [workflows, setWorkflows] = useState<WorkflowInstance[]>([])
   const [tools, setTools] = useState<AgentTool[]>([])
+  const [selectedAuditEvents, setSelectedAuditEvents] = useState<AuditEvent[]>([])
   const [error, setError] = useState<string | null>(null)
+  const [seedMessage, setSeedMessage] = useState<string | null>(null)
   const [isRunning, setIsRunning] = useState(false)
   const [isRefreshing, setIsRefreshing] = useState(false)
   const [isSeeding, setIsSeeding] = useState(false)
@@ -83,7 +87,7 @@ export function AgentOpsWorkspace() {
   const activeTrace = displayWorkflow?.trace ?? agentResponse?.trace ?? []
   const activeAuditEvents =
     selectedWorkflow !== null
-      ? []
+      ? selectedAuditEvents
       : workflowResponse?.audit_events ?? agentResponse?.audit_events ?? []
   const activeActions =
     displayWorkflow !== null
@@ -124,13 +128,20 @@ export function AgentOpsWorkspace() {
       }
       return current
     })
+    await loadAuditEvents(linkedWorkflow.session_id)
   }
 
   async function handleSeedDemo() {
     setIsSeeding(true)
     setError(null)
+    setSeedMessage(null)
     try {
-      await seedDemoWorkspace()
+      const result = await seedDemoWorkspace()
+      setSeedMessage(
+        result.seeded_workflows > 0
+          ? `已生成 ${result.seeded_workflows} 条 Demo 工作流`
+          : 'Demo 工作流已就绪',
+      )
       await refreshWorkspaceData()
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Demo seed failed')
@@ -143,6 +154,7 @@ export function AgentOpsWorkspace() {
     setIsRunning(true)
     setError(null)
     setSelectedWorkflow(null)
+    setSelectedAuditEvents([])
 
     try {
       if (mode === 'procurement') {
@@ -165,6 +177,21 @@ export function AgentOpsWorkspace() {
   function chooseScenario(scenario: (typeof scenarios)[number]) {
     setMode(scenario.mode)
     setMessage(scenario.value)
+  }
+
+  async function handleSelectWorkflow(workflow: WorkflowInstance) {
+    setSelectedWorkflow(workflow)
+    await loadAuditEvents(workflow.session_id)
+  }
+
+  async function loadAuditEvents(sessionId: string) {
+    try {
+      const events = await listSessionAuditEvents(sessionId)
+      setSelectedAuditEvents(events)
+    } catch (err) {
+      setSelectedAuditEvents([])
+      setError(err instanceof Error ? err.message : 'Audit event refresh failed')
+    }
   }
 
   useEffect(() => {
@@ -312,9 +339,10 @@ export function AgentOpsWorkspace() {
             isRefreshing={isRefreshing}
             onRefresh={() => void refreshWorkspaceData()}
             onSeed={() => void handleSeedDemo()}
-            onSelect={setSelectedWorkflow}
+            onSelect={(workflow) => void handleSelectWorkflow(workflow)}
             selectedWorkflowId={selectedWorkflow?.workflow_id}
             isSeeding={isSeeding}
+            seedMessage={seedMessage}
             workflows={workflows}
           />
           <ToolRegistry tools={tools} />
@@ -362,6 +390,12 @@ function WorkflowCard({
                 <span className="trace-index">{index + 1}</span>
                 <div>
                   <strong>{roleLabel(step.role)}</strong>
+                  {step.approver_name && (
+                    <span className="approver-meta">
+                      {step.approver_name}
+                      {step.approver_id ? ` / ID ${step.approver_id}` : ''}
+                    </span>
+                  )}
                   <span>{step.reason}</span>
                 </div>
               </div>
@@ -425,6 +459,7 @@ function WorkflowHistory({
   selectedWorkflowId,
   isRefreshing,
   isSeeding,
+  seedMessage,
   onRefresh,
   onSeed,
   onSelect,
@@ -433,6 +468,7 @@ function WorkflowHistory({
   selectedWorkflowId?: string
   isRefreshing: boolean
   isSeeding: boolean
+  seedMessage: string | null
   onRefresh: () => void
   onSeed: () => void
   onSelect: (workflow: WorkflowInstance) => void
@@ -463,7 +499,22 @@ function WorkflowHistory({
           {isRefreshing ? <Loader2 size={15} /> : <RefreshCw size={15} />}
         </button>
       </div>
+      {seedMessage && <div className="seed-feedback">{seedMessage}</div>}
       <div className="workflow-list">
+        {workflows.length === 0 && (
+          <div className="workflow-empty">
+            <span>本地库暂无工作流</span>
+            <button
+              className="secondary-button compact"
+              disabled={isSeeding}
+              onClick={onSeed}
+              type="button"
+            >
+              {isSeeding ? <Loader2 size={15} /> : <Database size={15} />}
+              生成 Demo 数据
+            </button>
+          </div>
+        )}
         {workflows.map((workflow) => (
           <button
             className={`workflow-list-item ${

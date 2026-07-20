@@ -72,6 +72,8 @@ export type ComplianceResult = {
 export type ApprovalStep = {
   role: string
   reason: string
+  approver_id?: number | null
+  approver_name?: string | null
 }
 
 export type WorkflowInstance = {
@@ -129,4 +131,9 @@ export type AgentTool = {
 export type DemoSeedResult = {
   seeded_workflows: number
   workflow_ids: string[]
+}
+
+export type AuditSessionEvents = {
+  session_id: string
+  events: AuditEvent[]
 }

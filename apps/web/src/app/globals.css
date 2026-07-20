@@ -293,6 +293,12 @@ button {
   opacity: 0.6;
 }
 
+.secondary-button.compact {
+  min-height: 32px;
+  padding: 0 10px;
+  font-size: 13px;
+}
+
 .full-width {
   width: 100%;
 }
@@ -497,6 +503,26 @@ button {
   font-weight: 650;
 }
 
+.blocked-note {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 0 0 12px;
+  border: 1px solid #fecdd3;
+  border-radius: 8px;
+  padding: 10px;
+  background: var(--rose-soft);
+  color: var(--rose);
+  font-size: 13px;
+  font-weight: 650;
+  line-height: 1.45;
+}
+
+.blocked-note svg {
+  flex: 0 0 auto;
+  margin-top: 2px;
+}
+
 .rail {
   display: grid;
   align-content: start;
@@ -567,6 +593,11 @@ button {
   font-size: 12px;
 }
 
+.approval-step .approver-meta {
+  color: var(--primary);
+  font-weight: 720;
+}
+
 .compliance-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -625,6 +656,28 @@ button {
 .tool-list {
   display: grid;
   gap: 8px;
+}
+
+.workflow-empty {
+  display: grid;
+  gap: 10px;
+  border: 1px dashed var(--border);
+  border-radius: 8px;
+  padding: 12px;
+  background: var(--panel-soft);
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.seed-feedback {
+  margin: 10px 0 0;
+  border: 1px solid #b8e4c7;
+  border-radius: 8px;
+  padding: 8px 10px;
+  background: var(--green-soft);
+  color: var(--green);
+  font-size: 13px;
+  font-weight: 700;
 }
 
 .workflow-list-item {
